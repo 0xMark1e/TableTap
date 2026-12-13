@@ -13,8 +13,10 @@ declare
   v_off     bigint;
   v_session uuid;
   v_order   bigint;
+  v_full    bigint;
   v_count   int;
   v_detail  text;
+  v_state   record;
 begin
   set local role authenticated;
 
@@ -56,44 +58,67 @@ begin
     where order_id = v_order and name = 'Test jed' and quantity = 2;
   assert v_count = 1, 'TEST: postavka kroga ni shranjena';
 
-  -- Premor med krogi (US-12).
+  -- Kvota (US-12): 2 gosta x 5 = 10 kosov. Po 2 naročenih jih je na voljo še 8.
+  select * into v_state from public.quota_state(v_session);
+  assert v_state.used = 2 and v_state.quota = 10 and v_state.wait_seconds = 0,
+    'TEST: napačno stanje kvote po prvem krogu';
+  begin
+    perform public.place_order(v_session, jsonb_build_array(
+      jsonb_build_object('menu_item_id', v_item, 'quantity', 9)));
+    raise exception 'TEST: kvota kosov ne velja';
+  exception when raise_exception then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    assert sqlerrm = 'ROUND_LIMIT' and v_detail = '8',
+      'TEST: pričakovan ROUND_LIMIT 8, dobljen ' || sqlerrm || ' ' || coalesce(v_detail, '');
+  end;
+
+  -- Drugi krog kvoto zapolni, zato se začne premor (US-12).
+  perform public.place_order(v_session, jsonb_build_array(
+    jsonb_build_object('menu_item_id', v_item, 'quantity', 8)));
+  select * into v_state from public.quota_state(v_session);
+  assert v_state.used = 10 and v_state.wait_seconds between 1 and 600,
+    'TEST: po doseženi kvoti ni premora';
   begin
     perform public.place_order(v_session, jsonb_build_array(
       jsonb_build_object('menu_item_id', v_item, 'quantity', 1)));
-    raise exception 'TEST: premor med krogi ne velja';
+    raise exception 'TEST: premor po doseženi kvoti ne velja';
   exception when raise_exception then
     get stacked diagnostics v_detail = pg_exception_detail;
     assert sqlerrm = 'COOLDOWN', 'TEST: pričakovan COOLDOWN, dobljen ' || sqlerrm;
     assert v_detail::int between 1 and 600, 'TEST: COOLDOWN brez preostalih sekund';
   end;
 
-  -- Račun mize ne more spremeniti statusa ali zaključiti obiska (NFR-05).
+  -- Račun mize ne more spremeniti statusa ali obiska zaključiti mimo close_session (NFR-05).
   update public.orders set status = 'served' where id = v_order;
   get diagnostics v_count = row_count;
   assert v_count = 0, 'TEST: račun mize je spremenil status';
-  update public.table_sessions set ended_at = now() where id = v_session;
-  get diagnostics v_count = row_count;
-  assert v_count = 0, 'TEST: račun mize je zaključil obisk';
-
-  -- Zaposleni krog zavrne; zavrnjeni krogi se pri premoru ne štejejo.
-  perform set_config('request.jwt.claims', c_staff, true);
-  update public.orders set status = 'cancelled' where id = v_order and status = 'received';
-  get diagnostics v_count = row_count;
-  assert v_count = 1, 'TEST: zaposleni ni mogel zavrniti kroga';
-
-  -- Omejitev kosov: 2 gosta x 5 = 10 (US-12).
-  perform set_config('request.jwt.claims', c_table, true);
   begin
-    perform public.place_order(v_session, jsonb_build_array(
-      jsonb_build_object('menu_item_id', v_item, 'quantity', 11)));
-    raise exception 'TEST: omejitev kosov ne velja';
-  exception when raise_exception then
-    get stacked diagnostics v_detail = pg_exception_detail;
-    assert sqlerrm = 'ROUND_LIMIT' and v_detail = '10',
-      'TEST: pričakovan ROUND_LIMIT 10, dobljen ' || sqlerrm || ' ' || coalesce(v_detail, '');
+    update public.table_sessions set ended_at = now() where id = v_session;
+    raise exception 'TEST: račun mize je obisk zaključil neposredno';
+  exception when insufficient_privilege then null;
   end;
 
+  -- Po 10 minutah premora se kvota obnovi (kroga prestavimo 11 minut v preteklost).
+  reset role;
+  update public.orders set created_at = created_at - interval '11 minutes' where session_id = v_session;
+  set local role authenticated;
+  select * into v_state from public.quota_state(v_session);
+  assert v_state.used = 0 and v_state.wait_seconds = 0, 'TEST: kvota se po premoru ni obnovila';
+
+  -- Krog z vso kvoto spet sproži premor; ko ga zaposleni zavrne, se ne šteje več.
+  v_full := public.place_order(v_session, jsonb_build_array(
+    jsonb_build_object('menu_item_id', v_item, 'quantity', 10)));
+  select * into v_state from public.quota_state(v_session);
+  assert v_state.wait_seconds > 0, 'TEST: krog z vso kvoto ni sprožil premora';
+  perform set_config('request.jwt.claims', c_staff, true);
+  update public.orders set status = 'cancelled' where id = v_full and status = 'received';
+  get diagnostics v_count = row_count;
+  assert v_count = 1, 'TEST: zaposleni ni mogel zavrniti kroga';
+  select * into v_state from public.quota_state(v_session);
+  assert v_state.used = 0 and v_state.wait_seconds = 0, 'TEST: zavrnjen krog se šteje v kvoto';
+
   -- Jed, ki ni na voljo (US-13).
+  perform set_config('request.jwt.claims', c_table, true);
   begin
     perform public.place_order(v_session, jsonb_build_array(
       jsonb_build_object('menu_item_id', v_item, 'quantity', 1),
@@ -120,9 +145,49 @@ begin
     assert sqlerrm = 'BAD_QUANTITY', 'TEST: pričakovan BAD_QUANTITY, dobljen ' || sqlerrm;
   end;
 
-  -- Zavrnjeni poskusi ne pustijo kroga brez postavk (NFR-10).
+  -- Zavrnjeni poskusi ne pustijo kroga brez postavk (NFR-10): v bazi so samo trije sprejeti krogi.
   select count(*) into v_count from public.orders where session_id = v_session;
-  assert v_count = 1, 'TEST: neuspel poskus je pustil krog v bazi';
+  assert v_count = 3, 'TEST: neuspel poskus je pustil krog v bazi';
+
+  -- Zaključek obiska (US-11): dokler krogi niso končani, ni mogoč.
+  begin
+    perform public.close_session(v_session);
+    raise exception 'TEST: zaključen je obisk z nedokončanimi krogi';
+  exception when raise_exception then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    assert sqlerrm = 'ACTIVE_ORDERS' and v_detail = '2',
+      'TEST: pričakovan ACTIVE_ORDERS 2, dobljen ' || sqlerrm || ' ' || coalesce(v_detail, '');
+  end;
+
+  -- Zaposleni kroga postreže. Tudi on obiska ne more zaključiti mimo close_session.
+  perform set_config('request.jwt.claims', c_staff, true);
+  update public.orders set status = 'served' where session_id = v_session and status = 'received';
+  get diagnostics v_count = row_count;
+  assert v_count = 2, 'TEST: zaposleni ni mogel postreči krogov';
+  begin
+    update public.table_sessions set ended_at = now() where id = v_session;
+    raise exception 'TEST: zaposleni je obisk zaključil neposredno';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Naprava mize obisk zaključi (»Zapri mizo«); v zaključen obisk ni mogoče naročiti.
+  perform set_config('request.jwt.claims', c_table, true);
+  perform public.close_session(v_session);
+  select count(*) into v_count from public.table_sessions where id = v_session and ended_at is not null;
+  assert v_count = 1, 'TEST: obisk ni zaključen';
+  begin
+    perform public.place_order(v_session, jsonb_build_array(
+      jsonb_build_object('menu_item_id', v_item, 'quantity', 1)));
+    raise exception 'TEST: sprejet je krog v zaključen obisk';
+  exception when raise_exception then
+    assert sqlerrm = 'SESSION_CLOSED', 'TEST: pričakovan SESSION_CLOSED, dobljen ' || sqlerrm;
+  end;
+  begin
+    perform public.close_session(v_session);
+    raise exception 'TEST: zaključen obisk je zaključen še enkrat';
+  exception when raise_exception then
+    assert sqlerrm = 'SESSION_CLOSED', 'TEST: pričakovan SESSION_CLOSED, dobljen ' || sqlerrm;
+  end;
 
   -- Izbrisana jed ostane v starem krogu z imenom (US-10).
   perform set_config('request.jwt.claims', c_staff, true);
@@ -130,19 +195,6 @@ begin
   select count(*) into v_count from public.order_items
     where order_id = v_order and name = 'Test jed' and menu_item_id is null;
   assert v_count = 1, 'TEST: postavka je po izbrisu jedi izgubila ime';
-
-  -- Zaposleni zaključi obisk; v zaključen obisk ni mogoče naročiti (US-11).
-  update public.table_sessions set ended_at = now() where id = v_session;
-  get diagnostics v_count = row_count;
-  assert v_count = 1, 'TEST: zaposleni ni mogel zaključiti obiska';
-  perform set_config('request.jwt.claims', c_table, true);
-  begin
-    perform public.place_order(v_session, jsonb_build_array(
-      jsonb_build_object('menu_item_id', v_off, 'quantity', 1)));
-    raise exception 'TEST: sprejet je krog v zaključen obisk';
-  exception when raise_exception then
-    assert sqlerrm = 'SESSION_CLOSED', 'TEST: pričakovan SESSION_CLOSED, dobljen ' || sqlerrm;
-  end;
 
   -- Brez prijave ni dostopa (NFR-04).
   set local role anon;
@@ -155,6 +207,11 @@ begin
   begin
     perform public.place_order(v_session, '[]'::jsonb);
     raise exception 'TEST: neprijavljen uporabnik kliče place_order';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.close_session(v_session);
+    raise exception 'TEST: neprijavljen uporabnik kliče close_session';
   exception when insufficient_privilege then null;
   end;
 

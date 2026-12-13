@@ -58,7 +58,7 @@ revoke all on public.menu_items, public.table_sessions, public.orders, public.or
   from anon, authenticated;
 
 grant select, insert, update, delete on public.menu_items to authenticated;
-grant select, insert (table_number, guests), update (ended_at) on public.table_sessions to authenticated;
+grant select, insert (table_number, guests) on public.table_sessions to authenticated;
 grant select, update (status) on public.orders to authenticated;
 grant select on public.order_items to authenticated;
 
@@ -74,11 +74,9 @@ create policy menu_update on public.menu_items for update to authenticated
   using (public.is_staff()) with check (public.is_staff());
 create policy menu_delete on public.menu_items for delete to authenticated using (public.is_staff());
 
--- Obiski: bere in odpre jih vsak prijavljen, zaključi samo zaposleni.
+-- Obiski: bere in odpre jih vsak prijavljen. Zaključi jih samo funkcija close_session.
 create policy sessions_read   on public.table_sessions for select to authenticated using (true);
 create policy sessions_insert on public.table_sessions for insert to authenticated with check (ended_at is null);
-create policy sessions_update on public.table_sessions for update to authenticated
-  using (public.is_staff()) with check (public.is_staff());
 
 -- Naročila: berejo vsi prijavljeni, status spreminja samo zaposleni.
 -- Vstavlja jih samo funkcija place_order.
@@ -87,24 +85,76 @@ create policy orders_update on public.orders for update to authenticated
   using (public.is_staff()) with check (public.is_staff());
 create policy order_items_read on public.order_items for select to authenticated using (true);
 
+-- ---------- Kvota in premor ----------
+
+-- Miza lahko odda več krogov, dokler skupaj ne naroči 5 kosov na gosta (kvota).
+-- Ko kvoto doseže, sledi 10 minut premora, nato se kvota obnovi. Zavrnjeni krogi se ne štejejo.
+-- Vrne: used = kosi, naročeni od zadnjega premora; quota = kvota obiska;
+-- wait_seconds = preostanek premora v sekundah (0, če premora ni).
+create or replace function public.quota_state(p_session_id uuid)
+returns table (used int, quota int, wait_seconds int)
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  c_per_guest constant int      := 5;
+  c_break     constant interval := interval '10 minutes';
+  v_until timestamptz;
+  r       record;
+begin
+  select s.guests * c_per_guest into quota
+  from public.table_sessions s
+  where s.id = p_session_id;
+  if not found then
+    return;
+  end if;
+
+  used := 0;
+  for r in
+    select o.created_at, sum(i.quantity)::int as pieces
+    from public.orders o
+    join public.order_items i on i.order_id = o.id
+    where o.session_id = p_session_id and o.status <> 'cancelled'
+    group by o.id
+    order by o.created_at, o.id
+  loop
+    -- Krog po koncu premora začne novo kvoto.
+    if v_until is not null and r.created_at >= v_until then
+      used := 0;
+      v_until := null;
+    end if;
+    used := used + r.pieces;
+    if used >= quota then
+      v_until := r.created_at + c_break;
+    end if;
+  end loop;
+
+  if v_until is not null and now() >= v_until then
+    used := 0;
+    v_until := null;
+  end if;
+  wait_seconds := coalesce(ceil(extract(epoch from v_until - now()))::int, 0);
+  return next;
+end;
+$$;
+
 -- ---------- Oddaja kroga ----------
 
--- Krog in postavke shrani v eni transakciji in preveri pravila kroga.
+-- Krog in postavke shrani v eni transakciji in preveri kvoto in premor.
 -- p_items: [{"menu_item_id": 12, "quantity": 2}, ...]
 -- Napake (message / detail): SESSION_CLOSED, EMPTY_ORDER, BAD_QUANTITY,
--- ITEM_UNAVAILABLE / ime jedi, ROUND_LIMIT / največ kosov, COOLDOWN / preostale sekunde.
-create function public.place_order(p_session_id uuid, p_items jsonb)
+-- ITEM_UNAVAILABLE / ime jedi, COOLDOWN / preostale sekunde premora,
+-- ROUND_LIMIT / koliko kosov je do premora še na voljo.
+create or replace function public.place_order(p_session_id uuid, p_items jsonb)
 returns bigint
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  c_max_per_guest constant int      := 5;
-  c_cooldown      constant interval := interval '10 minutes';
-  v_guests   int;
   v_total    int;
-  v_last     timestamptz;
+  v_state    record;
   v_missing  text;
   v_order_id bigint;
 begin
@@ -112,8 +162,8 @@ begin
     raise exception 'NOT_AUTHENTICATED';
   end if;
 
-  -- Zaklene obisk, da se dva hkratna kroga iste mize ne izogneta premoru.
-  select guests into v_guests
+  -- Zaklene obisk, da se dva hkratna kroga iste mize ne izogneta kvoti.
+  perform 1
   from public.table_sessions
   where id = p_session_id and ended_at is null
   for update;
@@ -149,16 +199,13 @@ begin
 
   select sum(i.quantity) into v_total
   from jsonb_to_recordset(p_items) as i (menu_item_id bigint, quantity int);
-  if v_total > v_guests * c_max_per_guest then
-    raise exception 'ROUND_LIMIT' using detail = (v_guests * c_max_per_guest)::text;
-  end if;
 
-  select max(created_at) into v_last
-  from public.orders
-  where session_id = p_session_id and status <> 'cancelled';
-  if v_last is not null and now() - v_last < c_cooldown then
-    raise exception 'COOLDOWN'
-      using detail = ceil(extract(epoch from (c_cooldown - (now() - v_last))))::int::text;
+  select * into v_state from public.quota_state(p_session_id);
+  if v_state.wait_seconds > 0 then
+    raise exception 'COOLDOWN' using detail = v_state.wait_seconds::text;
+  end if;
+  if v_state.used + v_total > v_state.quota then
+    raise exception 'ROUND_LIMIT' using detail = (v_state.quota - v_state.used)::text;
   end if;
 
   insert into public.orders (session_id) values (p_session_id) returning id into v_order_id;
@@ -173,8 +220,48 @@ begin
 end;
 $$;
 
-revoke execute on function public.place_order(uuid, jsonb) from public, anon;
-grant execute on function public.place_order(uuid, jsonb) to authenticated;
+-- ---------- Zaključek obiska ----------
+
+-- Zaključi obisk. Kliče ga zaposleni (zaslon Mize) ali naprava mize (»Zapri mizo«).
+-- Napake (message / detail): SESSION_CLOSED, ACTIVE_ORDERS / število krogov,
+-- ki še niso postreženi ali zavrnjeni.
+create or replace function public.close_session(p_session_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_active int;
+begin
+  if auth.uid() is null then
+    raise exception 'NOT_AUTHENTICATED';
+  end if;
+
+  -- Zaklene obisk, da med preverjanjem ne pride nov krog.
+  perform 1
+  from public.table_sessions
+  where id = p_session_id and ended_at is null
+  for update;
+  if not found then
+    raise exception 'SESSION_CLOSED';
+  end if;
+
+  select count(*) into v_active
+  from public.orders
+  where session_id = p_session_id and status in ('received', 'preparing');
+  if v_active > 0 then
+    raise exception 'ACTIVE_ORDERS' using detail = v_active::text;
+  end if;
+
+  update public.table_sessions set ended_at = now() where id = p_session_id;
+end;
+$$;
+
+revoke execute on function public.quota_state(uuid), public.place_order(uuid, jsonb), public.close_session(uuid)
+  from public, anon;
+grant execute on function public.quota_state(uuid), public.place_order(uuid, jsonb), public.close_session(uuid)
+  to authenticated;
 grant execute on function public.is_staff() to authenticated;
 
 -- ---------- Sprotno obveščanje ----------
