@@ -1,12 +1,40 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models.dart';
 import '../repository.dart';
 
-/// Pozdravni zaslon naprave mize.
-class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key, required this.tableNumber});
+/// Pozdravni zaslon naprave mize: število gostov in začetek obiska (US-04).
+class WelcomeScreen extends StatefulWidget {
+  const WelcomeScreen({
+    super.key,
+    required this.tableNumber,
+    required this.onStarted,
+  });
 
   final int tableNumber;
+  final ValueChanged<TableSession> onStarted;
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  int _guests = 2;
+  bool _busy = false;
+
+  Future<void> _start() async {
+    setState(() => _busy = true);
+    try {
+      final session = await repo.startSession(widget.tableNumber, _guests);
+      if (mounted) widget.onStarted(session);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(startErrorMessage(e))));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,12 +51,47 @@ class WelcomeScreen extends StatelessWidget {
                 builder: (_) => const ExitDialog(),
               ),
               child: Text(
-                'Miza $tableNumber',
+                'Miza ${widget.tableNumber}',
                 style: theme.textTheme.displayLarge,
               ),
             ),
             const SizedBox(height: 8),
             Text('Dobrodošli', style: theme.textTheme.headlineSmall),
+            const SizedBox(height: 32),
+            Text('Število gostov', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton.filledTonal(
+                  tooltip: 'Manj gostov',
+                  icon: const Icon(Icons.remove),
+                  onPressed: _guests > 1
+                      ? () => setState(() => _guests--)
+                      : null,
+                ),
+                SizedBox(
+                  width: 72,
+                  child: Text(
+                    '$_guests',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.displaySmall,
+                  ),
+                ),
+                IconButton.filledTonal(
+                  tooltip: 'Več gostov',
+                  icon: const Icon(Icons.add),
+                  onPressed: _guests < 12
+                      ? () => setState(() => _guests++)
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+            FilledButton(
+              onPressed: _busy ? null : _start,
+              child: const Text('Začni naročanje'),
+            ),
           ],
         ),
       ),

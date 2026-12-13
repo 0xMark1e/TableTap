@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models.dart';
 import '../repository.dart';
+import '../widgets.dart';
+import 'menu_screen.dart';
 import 'welcome_screen.dart';
 
-/// Naprava mize: dokler številka mize ni izbrana, pokaže izbiro, nato vmesnik za gosta.
+/// Naprava mize: izbira mize, dokler številka ni določena; nato pozdravni zaslon
+/// ali meni, če ima miza že odprt obisk (US-04, »Obisk je že odprt«).
 class TableGate extends StatefulWidget {
   const TableGate({super.key});
 
@@ -12,27 +16,57 @@ class TableGate extends StatefulWidget {
 }
 
 class _TableGateState extends State<TableGate> {
-  late Future<int?> _tableNumber = repo.tableNumber();
+  late Future<(int?, TableSession?)> _state = _load();
 
-  Future<void> _confirm(int number) async {
-    await repo.setTableNumber(number);
-    setState(() => _tableNumber = Future.value(number));
+  Future<(int?, TableSession?)> _load() async {
+    final table = await repo.tableNumber();
+    return (table, table == null ? null : await repo.openSession(table));
   }
+
+  void _reload() => setState(() => _state = _load());
+
+  void _show(int table, TableSession? session) =>
+      setState(() => _state = Future.value((table, session)));
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<int?>(
-      future: _tableNumber,
+    return FutureBuilder(
+      future: _state,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        final number = snapshot.data;
-        return number == null
-            ? TableSetupScreen(onConfirmed: _confirm)
-            : WelcomeScreen(tableNumber: number);
+        if (snapshot.hasError) {
+          return Scaffold(body: RetryView(onRetry: _reload));
+        }
+        final (table, session) = snapshot.data!;
+        if (table == null) {
+          return TableSetupScreen(
+            onConfirmed: (number) async {
+              await repo.setTableNumber(number);
+              _reload();
+            },
+          );
+        }
+        if (session == null) {
+          return WelcomeScreen(
+            tableNumber: table,
+            onStarted: (session) => _show(table, session),
+          );
+        }
+        return MenuScreen(
+          // Nov obisk dobi novo košarico.
+          key: ValueKey(session.id),
+          session: session,
+          onEnded: () {
+            _show(table, null);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text(sessionClosedMessage)),
+            );
+          },
+        );
       },
     );
   }

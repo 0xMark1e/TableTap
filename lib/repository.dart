@@ -1,6 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'models.dart';
+
 /// Vsi klici na strežnik in lokalno shrambo. Zasloni Supabase ne kličejo neposredno.
 class Repository {
   SupabaseClient get _db => Supabase.instance.client;
@@ -45,11 +47,90 @@ class Repository {
   Future<int?> tableNumber() => _prefs.getInt(_tableKey);
 
   Future<void> setTableNumber(int number) => _prefs.setInt(_tableKey, number);
+
+  // ---------- Obisk ----------
+
+  /// Odprt obisk mize ali null, če ga ni.
+  Future<TableSession?> openSession(int tableNumber) async {
+    final row = await _db
+        .from('table_sessions')
+        .select()
+        .eq('table_number', tableNumber)
+        .isFilter('ended_at', null)
+        .maybeSingle();
+    return row == null ? null : TableSession.fromJson(row);
+  }
+
+  Future<TableSession> startSession(int tableNumber, int guests) async {
+    try {
+      final row = await _db
+          .from('table_sessions')
+          .insert({'table_number': tableNumber, 'guests': guests})
+          .select()
+          .single();
+      return TableSession.fromJson(row);
+    } on PostgrestException catch (e) {
+      // 23505: miza že ima odprt obisk (začet na drugi napravi), nadaljujemo tega.
+      final open = e.code == '23505' ? await openSession(tableNumber) : null;
+      if (open == null) rethrow;
+      return open;
+    }
+  }
+
+  /// Dogodek, ko zaposleni obisk zaključi.
+  Stream<void> sessionEnded(String sessionId) => _db
+      .from('table_sessions')
+      .stream(primaryKey: ['id'])
+      .eq('id', sessionId)
+      .where((rows) => rows.isEmpty || rows.first['ended_at'] != null);
+
+  // ---------- Meni ----------
+
+  /// Vse jedi; ob vsaki spremembi menija pride nov seznam.
+  Stream<List<MenuItem>> menu() => _db
+      .from('menu_items')
+      .stream(primaryKey: ['id'])
+      .order('name', ascending: true)
+      .map((rows) => rows.map(MenuItem.fromJson).toList());
+
+  // ---------- Krogi ----------
+
+  /// Krogi obiska, najnovejši prvi; ob vsaki spremembi statusa pride nov seznam.
+  /// Postavke niso v sprotnem toku, zato se ob vsakem dogodku preberejo znova.
+  Stream<List<Order>> sessionOrders(String sessionId) => _db
+      .from('orders')
+      .stream(primaryKey: ['id'])
+      .eq('session_id', sessionId)
+      .asyncMap((_) async {
+        final rows = await _db
+            .from('orders')
+            .select('id, status, created_at, order_items(name, quantity)')
+            .eq('session_id', sessionId)
+            .order('created_at', ascending: false);
+        return rows.map(Order.fromJson).toList();
+      });
+
+  /// Odda krog. Vrne sporočilo o napaki ali null ob uspehu.
+  Future<String?> placeOrder(
+    String sessionId,
+    List<Map<String, int>> items,
+  ) async {
+    try {
+      await _db.rpc(
+        'place_order',
+        params: {'p_session_id': sessionId, 'p_items': items},
+      );
+      return null;
+    } catch (e) {
+      return orderErrorMessage(e);
+    }
+  }
 }
 
 final repo = Repository();
 
 const _wrongCredentials = 'Napačna e-pošta ali geslo';
+const sessionClosedMessage = 'Obisk je zaključen';
 
 /// Napako pri prijavi prevede v sporočilo za uporabnika.
 String authErrorMessage(Object error) {
@@ -60,4 +141,26 @@ String authErrorMessage(Object error) {
         : 'Prijava ni uspela: ${error.message}';
   }
   return 'Ni povezave';
+}
+
+/// Napako pri začetku obiska prevede v sporočilo za gosta.
+String startErrorMessage(Object error) => error is PostgrestException
+    ? 'Obiska ni bilo mogoče začeti: ${error.message}'
+    : 'Ni povezave';
+
+/// Napako funkcije place_order prevede v sporočilo za gosta.
+String orderErrorMessage(Object error) {
+  if (error is! PostgrestException) {
+    return 'Ni povezave. Naročilo ni bilo oddano.';
+  }
+  final detail = '${error.details}';
+  return switch (error.message) {
+    'ROUND_LIMIT' => 'V enem krogu lahko naročite največ $detail kosov',
+    'COOLDOWN' =>
+      'Naslednji krog lahko oddate čez ${((int.tryParse(detail) ?? 60) / 60).ceil()} min',
+    'ITEM_UNAVAILABLE' => 'Jed $detail ni več na voljo',
+    'BAD_QUANTITY' => 'Neveljavna količina',
+    'SESSION_CLOSED' => sessionClosedMessage,
+    _ => 'Naročilo ni bilo oddano: ${error.message}',
+  };
 }
