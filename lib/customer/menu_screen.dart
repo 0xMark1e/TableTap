@@ -48,13 +48,12 @@ class _MenuScreenState extends State<MenuScreen> {
     widget.onEnded();
   }
 
-  void _say(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-
   void _add(MenuItem item) {
     if (!_cart.add(item)) {
-      _say('V enem krogu lahko naročite največ ${_cart.maxPieces} kosov');
+      say(
+        context,
+        'V enem krogu lahko naročite največ ${_cart.maxPieces} kosov',
+      );
     }
   }
 
@@ -65,7 +64,7 @@ class _MenuScreenState extends State<MenuScreen> {
     setState(() => _sending = false);
     if (error == sessionClosedMessage) return _leave();
     if (error == null) _cart.clear();
-    _say(error ?? 'Naročilo oddano');
+    say(context, error ?? 'Naročilo oddano');
   }
 
   @override

@@ -45,11 +45,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 Card(
                   child: ListTile(
                     title: Text('Krog ob ${order.time}'),
-                    subtitle: Text(
-                      order.items
-                          .map((item) => '${item.quantity} × ${item.name}')
-                          .join('\n'),
-                    ),
+                    subtitle: Text(order.lines),
                     trailing: Chip(
                       label: Text(statusLabels[order.status] ?? order.status),
                     ),

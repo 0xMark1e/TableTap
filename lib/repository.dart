@@ -95,6 +95,9 @@ class Repository {
 
   // ---------- Krogi ----------
 
+  static const _orderColumns =
+      'id, status, created_at, order_items(name, quantity), table_sessions(table_number)';
+
   /// Krogi obiska, najnovejši prvi; ob vsaki spremembi statusa pride nov seznam.
   /// Postavke niso v sprotnem toku, zato se ob vsakem dogodku preberejo znova.
   Stream<List<Order>> sessionOrders(String sessionId) => _db
@@ -104,11 +107,105 @@ class Repository {
       .asyncMap((_) async {
         final rows = await _db
             .from('orders')
-            .select('id, status, created_at, order_items(name, quantity)')
+            .select(_orderColumns)
             .eq('session_id', sessionId)
             .order('created_at', ascending: false);
         return rows.map(Order.fromJson).toList();
       });
+
+  /// Krogi vseh miz v zadnjih 24 urah, najstarejši prvi (seznam za zaposlenega).
+  Stream<List<Order>> recentOrders() {
+    final since = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(hours: 24))
+        .toIso8601String();
+    return _db
+        .from('orders')
+        .stream(primaryKey: ['id'])
+        .gte('created_at', since)
+        .asyncMap((_) async {
+          final rows = await _db
+              .from('orders')
+              .select(_orderColumns)
+              .gte('created_at', since)
+              .order('created_at', ascending: true);
+          return rows.map(Order.fromJson).toList();
+        });
+  }
+
+  /// Spremeni status kroga samo, če je še v statusu [from].
+  /// Vrne false, če ga je medtem spremenil nekdo drug.
+  Future<bool> setOrderStatus(
+    int id, {
+    required String from,
+    required String to,
+  }) async {
+    final rows = await _db
+        .from('orders')
+        .update({'status': to})
+        .eq('id', id)
+        .eq('status', from)
+        .select('id');
+    return rows.isNotEmpty;
+  }
+
+  // ---------- Urejanje menija (zaposleni) ----------
+
+  /// Doda jed ali shrani spremembe obstoječe, če je podan [id].
+  Future<void> saveMenuItem({
+    int? id,
+    required String name,
+    required String description,
+    required String category,
+  }) async {
+    final data = {
+      'name': name,
+      'description': description,
+      'category': category,
+    };
+    if (id == null) {
+      await _db.from('menu_items').insert(data);
+    } else {
+      await _db.from('menu_items').update(data).eq('id', id);
+    }
+  }
+
+  Future<void> setAvailable(int id, bool available) =>
+      _db.from('menu_items').update({'available': available}).eq('id', id);
+
+  Future<void> deleteMenuItem(int id) =>
+      _db.from('menu_items').delete().eq('id', id);
+
+  // ---------- Mize (zaposleni) ----------
+
+  /// Odprti obiski po številki mize; ob vsaki spremembi pride nov seznam.
+  // ponytail: tok prebere vse obiske in zaprte izloči v aplikaciji, ker sprotni
+  // filter ne podpira »is null«. Ko bo zaprtih obiskov več tisoč, jih arhiviraj.
+  Stream<List<TableSession>> openSessions() => _db
+      .from('table_sessions')
+      .stream(primaryKey: ['id'])
+      .order('table_number', ascending: true)
+      .map(
+        (rows) => [
+          for (final row in rows)
+            if (row['ended_at'] == null) TableSession.fromJson(row),
+        ],
+      );
+
+  /// Število krogov obiska, ki so še »Prejeto« ali »V pripravi«.
+  Future<int> activeOrderCount(String sessionId) async {
+    final rows = await _db
+        .from('orders')
+        .select('id')
+        .eq('session_id', sessionId)
+        .inFilter('status', ['received', 'preparing']);
+    return rows.length;
+  }
+
+  Future<void> endSession(String sessionId) => _db
+      .from('table_sessions')
+      .update({'ended_at': DateTime.now().toUtc().toIso8601String()})
+      .eq('id', sessionId);
 
   /// Odda krog. Vrne sporočilo o napaki ali null ob uspehu.
   Future<String?> placeOrder(
@@ -143,10 +240,9 @@ String authErrorMessage(Object error) {
   return 'Ni povezave';
 }
 
-/// Napako pri začetku obiska prevede v sporočilo za gosta.
-String startErrorMessage(Object error) => error is PostgrestException
-    ? 'Obiska ni bilo mogoče začeti: ${error.message}'
-    : 'Ni povezave';
+/// Napako pri klicu na strežnik prevede v sporočilo za uporabnika.
+String errorMessage(Object error) =>
+    error is PostgrestException ? 'Napaka: ${error.message}' : 'Ni povezave';
 
 /// Napako funkcije place_order prevede v sporočilo za gosta.
 String orderErrorMessage(Object error) {

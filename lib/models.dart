@@ -41,11 +41,15 @@ class TableSession {
   TableSession.fromJson(Map<String, dynamic> json)
     : id = json['id'],
       tableNumber = json['table_number'],
-      guests = json['guests'];
+      guests = json['guests'],
+      started = _time(json['started_at']);
 
   final String id;
   final int tableNumber;
   final int guests;
+
+  /// Ura začetka obiska.
+  final String started;
 
   int get maxPieces => guests * piecesPerGuest;
 }
@@ -54,7 +58,8 @@ class Order {
   Order.fromJson(Map<String, dynamic> json)
     : id = json['id'],
       status = json['status'],
-      createdAt = DateTime.parse(json['created_at']).toLocal(),
+      time = _time(json['created_at']),
+      tableNumber = json['table_sessions']?['table_number'],
       items = [
         for (final item in json['order_items'])
           (name: item['name'] as String, quantity: item['quantity'] as int),
@@ -62,10 +67,21 @@ class Order {
 
   final int id;
   final String status;
-  final DateTime createdAt;
+
+  /// Ura oddaje kroga.
+  final String time;
+
+  /// Številka mize; izpolnjena samo v seznamu za zaposlenega.
+  final int? tableNumber;
   final List<({String name, int quantity})> items;
 
-  /// Ura oddaje v obliki 18:05.
-  String get time =>
-      '${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
+  /// Postavke kroga, vsaka v svoji vrstici: »2 × Pomladni zavitek«.
+  String get lines =>
+      items.map((item) => '${item.quantity} × ${item.name}').join('\n');
+}
+
+/// Čas iz baze (UTC) v lokalno uro v obliki 18:05.
+String _time(String timestamp) {
+  final t = DateTime.parse(timestamp).toLocal();
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }

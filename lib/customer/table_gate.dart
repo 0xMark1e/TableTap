@@ -62,9 +62,9 @@ class _TableGateState extends State<TableGate> {
           session: session,
           onEnded: () {
             _show(table, null);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text(sessionClosedMessage)),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text(sessionClosedMessage)));
           },
         );
       },

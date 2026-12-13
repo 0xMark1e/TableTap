@@ -1,4 +1,52 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import 'repository.dart';
+
+/// Kratko sporočilo na dnu zaslona.
+void say(BuildContext context, String message) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(message)));
+
+/// Izvede dejanje na strežniku in ob napaki izpiše sporočilo. Vrne true ob uspehu.
+Future<bool> attempt(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    if (context.mounted) say(context, errorMessage(e));
+    return false;
+  }
+}
+
+/// Vprašanje z gumboma »Prekliči« in [action]. Vrne true, če uporabnik potrdi.
+Future<bool> confirm(
+  BuildContext context,
+  String question,
+  String action,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      content: Text(question),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Prekliči'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
+}
 
 /// Sporočilo o napaki z gumbom »Poskusi znova«.
 class RetryView extends StatelessWidget {
@@ -17,6 +65,84 @@ class RetryView extends StatelessWidget {
           FilledButton(onPressed: onRetry, child: const Text('Poskusi znova')),
         ],
       ),
+    );
+  }
+}
+
+/// Sprotni seznam za zaposlenega: ob napaki pokaže pasico »Ni povezave«,
+/// obdrži zadnje podatke in se vsake 3 s sam poskusi znova povezati (US-07).
+class Live<T> extends StatefulWidget {
+  const Live({super.key, required this.stream, required this.builder});
+
+  final Stream<T> Function() stream;
+  final Widget Function(BuildContext context, T data) builder;
+
+  @override
+  State<Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends State<Live<T>> {
+  StreamSubscription<T>? _subscription;
+  Timer? _retry;
+  T? _data;
+  bool _hasData = false;
+  bool _offline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  void _listen() {
+    _subscription?.cancel();
+    _subscription = widget.stream().listen(
+      (data) => setState(() {
+        _data = data;
+        _hasData = true;
+        _offline = false;
+      }),
+      onError: (_) {
+        setState(() => _offline = true);
+        _retry ??= Timer(const Duration(seconds: 3), () {
+          _retry = null;
+          _listen();
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        if (_offline)
+          Container(
+            width: double.infinity,
+            color: colors.errorContainer,
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              'Ni povezave',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+          ),
+        Expanded(
+          child: _hasData
+              ? widget.builder(context, _data as T)
+              : _offline
+              ? const SizedBox()
+              : const Center(child: CircularProgressIndicator()),
+        ),
+      ],
     );
   }
 }

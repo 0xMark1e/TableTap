@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../repository.dart';
+import '../widgets.dart';
 
 /// Pozdravni zaslon naprave mize: število gostov in začetek obiska (US-04).
 class WelcomeScreen extends StatefulWidget {
@@ -30,9 +31,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(startErrorMessage(e))));
+      say(context, errorMessage(e));
     }
   }
 

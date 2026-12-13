@@ -21,6 +21,7 @@ Cart _cartFor(int guests) => Cart(
     'id': 's',
     'table_number': 7,
     'guests': guests,
+    'started_at': '2026-12-13T18:02:00Z',
   }).maxPieces,
 );
 
