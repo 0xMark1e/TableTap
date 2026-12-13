@@ -5,7 +5,7 @@
 | **Člani** | Mark Kotnik, Ina Čas |
 | **Repozitorij** | https://github.com/0xMark1e/TableTap |
 | **Platforma in orodja** | Android, Flutter 3.50 (Dart 3.14) + Supabase (PostgreSQL) |
-| **Različica dokumenta** | 0.2, 13. 12. 2026 |
+| **Različica dokumenta** | 0.3, 13. 12. 2026 |
 
 ---
 
@@ -786,10 +786,10 @@ stateDiagram-v2
 
 | Zgodba | Prioriteta | Zasloni | Preverjanje | Stanje |
 |---|---|---|---|---|
-| US-01 Pregled menija | Must | Meni in košarica | ročni test po scenarijih | načrtovano |
-| US-02 Oddaja naročila | Must | Meni in košarica | ročni test po scenarijih; `supabase/test.sql` | načrtovano |
-| US-03 Spremljanje statusa | Must | Moja naročila | ročni test z dvema napravama | načrtovano |
-| US-04 Začetek obiska | Must | Pozdravni zaslon | ročni test po scenarijih | načrtovano |
+| US-01 Pregled menija | Must | Meni in košarica | ročni test po scenarijih | v delu: zaslon izdelan, na napravi še nepreverjen |
+| US-02 Oddaja naročila | Must | Meni in košarica | avtomatski test `test/customer_test.dart` (sporočila napak); ročni test po scenarijih; `supabase/test.sql` | v delu: oddaja izdelana, na napravi še nepreverjena |
+| US-03 Spremljanje statusa | Must | Moja naročila | ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
+| US-04 Začetek obiska | Must | Pozdravni zaslon | avtomatski test `test/customer_test.dart` (število gostov); ročni test po scenarijih | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-05 Prijava | Must | Prijava | avtomatski test `test/login_test.dart` (prazna polja, sporočila napak); ročni test po scenarijih | v delu: zaslon izdelan, prijava na strežnik še ni preverjena |
 | US-06 Nastavitev tablice kot mize | Must | Izbira mize, Pozdravni zaslon | avtomatski test `test/login_test.dart` (izbira številke); ročni test po scenarijih | v delu: izbira mize in izhod z geslom izdelana, še nepreverjena na napravi |
 | US-07 Pregled prejetih naročil | Must | Naročila | ročni test z dvema napravama | načrtovano |
@@ -797,8 +797,8 @@ stateDiagram-v2
 | US-09 Dodajanje jedi | Must | Meni: urejanje, Obrazec jedi | ročni test po scenarijih | načrtovano |
 | US-10 Urejanje in odstranjevanje jedi | Must | Meni: urejanje, Obrazec jedi | ročni test po scenarijih; `supabase/test.sql` | načrtovano |
 | US-11 Zaključek mize | Must | Mize | ročni test z dvema napravama | načrtovano |
-| US-12 Omejitev kroga | Should | Meni in košarica | `supabase/test.sql`; avtomatski test košarice | načrtovano |
-| US-13 Jed ni na voljo | Should | Meni: urejanje, Meni in košarica | ročni test z dvema napravama; `supabase/test.sql` | načrtovano |
+| US-12 Omejitev kroga | Should | Meni in košarica | `supabase/test.sql`; avtomatski test `test/customer_test.dart` (košarica, sporočila) | v delu: izdelano, na napravi še nepreverjeno |
+| US-13 Jed ni na voljo | Should | Meni: urejanje, Meni in košarica | ročni test z dvema napravama; `supabase/test.sql` | v delu: prikaz na tablici izdelan, stikalo za zaposlenega še manjka |
 | US-14 Slike jedi | Could | Obrazec jedi, Meni in košarica | ročni test | načrtovano |
 | US-15 Klic natakarja | Could | Meni in košarica, Mize | ročni test | načrtovano |
 
@@ -810,6 +810,7 @@ stateDiagram-v2
 |---|---|---|
 | 0.1 | 13. 12. 2026 | Prva različica: uvod, zgodbe US-01 do US-15, nefunkcionalne zahteve, arhitektura, podatkovni model, vmesnik Supabase, diagrami. Skice zaslonov še manjkajo. |
 | 0.2 | 13. 12. 2026 | Sledljivost: US-05 in US-06 v delu (ogrodje aplikacije, prijava, izbira mize). Shema baze in `supabase/test.sql` sta v repozitoriju. |
+| 0.3 | 13. 12. 2026 | Sledljivost: vmesnik za gosta izdelan (US-01 do US-04, US-12 in tablični del US-13), dodan `test/customer_test.dart`. Projekt Supabase je ustvarjen, shema je nameščena in javna registracija izklopljena. |
 
 ---
 
