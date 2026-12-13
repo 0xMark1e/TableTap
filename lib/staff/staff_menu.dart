@@ -15,7 +15,10 @@ class StaffMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Meni')),
+      appBar: AppBar(
+        title: const Text('Meni'),
+        actions: const [LogoutButton()],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(context),
         icon: const Icon(Icons.add),

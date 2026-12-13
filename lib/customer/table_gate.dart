@@ -50,6 +50,12 @@ class _TableGateState extends State<TableGate> {
     _state = Future.value((table, session));
   });
 
+  /// »Zapri mizo«: naprava pozabi številko mize in spet pokaže izbiro mize.
+  Future<void> _closeTable() async {
+    await repo.clearTableNumber();
+    if (mounted) _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder(
@@ -76,12 +82,14 @@ class _TableGateState extends State<TableGate> {
           return WelcomeScreen(
             tableNumber: table,
             onStarted: (session) => _show(table, session),
+            onTableClosed: _closeTable,
           );
         }
         return MenuScreen(
           // Nov obisk dobi novo košarico.
           key: ValueKey(session.id),
           session: session,
+          onTableClosed: _closeTable,
           onEnded: () {
             _show(table, null);
             ScaffoldMessenger.of(

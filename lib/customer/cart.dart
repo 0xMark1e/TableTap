@@ -5,10 +5,15 @@ import '../models.dart';
 /// Košarica enega kroga. Omejitev kosov preveri že ob dodajanju (US-12),
 /// strežnik jo ob oddaji preveri še enkrat.
 class Cart extends ChangeNotifier {
-  Cart(this.maxPieces);
+  Cart(this._maxPieces);
 
-  /// Največ kosov v krogu: število gostov × 5.
-  final int maxPieces;
+  /// Koliko kosov je do premora še na voljo; po vsakem krogu se zmanjša.
+  int get maxPieces => _maxPieces;
+  int _maxPieces;
+  set maxPieces(int value) {
+    _maxPieces = value;
+    notifyListeners();
+  }
 
   final _lines = <int, ({String name, int quantity})>{};
 

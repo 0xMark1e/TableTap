@@ -48,6 +48,18 @@ Future<bool> confirm(
   return confirmed ?? false;
 }
 
+/// Odjava zaposlenega v naslovni vrstici; aplikacija nato pokaže prijavo (US-05).
+class LogoutButton extends StatelessWidget {
+  const LogoutButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Odjava',
+    icon: const Icon(Icons.logout),
+    onPressed: repo.signOut,
+  );
+}
+
 /// Sporočilo o napaki z gumbom »Poskusi znova«.
 class RetryView extends StatelessWidget {
   const RetryView({super.key, required this.onRetry});

@@ -28,15 +28,16 @@ class Repository {
     }
   }
 
-  /// Preveri geslo prijavljenega računa (izhod iz načina gosta).
+  /// Preveri geslo prijavljenega računa (dejanja osebja na napravi mize).
   /// Vrne sporočilo o napaki ali null, če je geslo pravilno.
   Future<String?> confirmPassword(String password) async {
     final error = await signIn(_db.auth.currentUser!.email!, password);
     return error == _wrongCredentials ? 'Napačno geslo' : error;
   }
 
+  /// Odjava; naprava pozabi tudi številko mize. Aplikacija nato pokaže prijavo.
   Future<void> signOut() async {
-    await _prefs.remove(_tableKey);
+    await clearTableNumber();
     await _db.auth.signOut();
   }
 
@@ -47,6 +48,8 @@ class Repository {
   Future<int?> tableNumber() => _prefs.getInt(_tableKey);
 
   Future<void> setTableNumber(int number) => _prefs.setInt(_tableKey, number);
+
+  Future<void> clearTableNumber() => _prefs.remove(_tableKey);
 
   // ---------- Obisk ----------
 
@@ -77,12 +80,41 @@ class Repository {
     }
   }
 
-  /// Dogodek, ko zaposleni obisk zaključi.
+  /// Dogodek, ko je obisk zaključen.
   Stream<void> sessionEnded(String sessionId) => _db
       .from('table_sessions')
       .stream(primaryKey: ['id'])
       .eq('id', sessionId)
       .where((rows) => rows.isEmpty || rows.first['ended_at'] != null);
+
+  /// Zaključi obisk (funkcija close_session); vsi krogi morajo biti končani.
+  /// Vrne sporočilo o napaki ali null ob uspehu.
+  Future<String?> closeSession(String sessionId) async {
+    try {
+      await _db.rpc('close_session', params: {'p_session_id': sessionId});
+      return null;
+    } catch (e) {
+      final message = errorMessage(e);
+      // Obisk je medtem zaključil nekdo drug: cilj je dosežen.
+      return message == sessionClosedMessage ? null : message;
+    }
+  }
+
+  /// Kvota obiska (funkcija quota_state): [left] kosov je še na voljo do premora,
+  /// [quota] je cela kvota, [waitSeconds] preostanek premora (0, če premora ni).
+  Future<({int left, int quota, int waitSeconds})> quota(
+    String sessionId,
+  ) async {
+    final row = await _db
+        .rpc('quota_state', params: {'p_session_id': sessionId})
+        .single();
+    final quota = row['quota'] as int;
+    return (
+      left: quota - (row['used'] as int),
+      quota: quota,
+      waitSeconds: row['wait_seconds'] as int,
+    );
+  }
 
   // ---------- Meni ----------
 
@@ -202,11 +234,6 @@ class Repository {
     return rows.length;
   }
 
-  Future<void> endSession(String sessionId) => _db
-      .from('table_sessions')
-      .update({'ended_at': DateTime.now().toUtc().toIso8601String()})
-      .eq('id', sessionId);
-
   /// Odda krog. Vrne sporočilo o napaki ali null ob uspehu.
   Future<String?> placeOrder(
     String sessionId,
@@ -241,8 +268,18 @@ String authErrorMessage(Object error) {
 }
 
 /// Napako pri klicu na strežnik prevede v sporočilo za uporabnika.
-String errorMessage(Object error) =>
-    error is PostgrestException ? 'Napaka: ${error.message}' : 'Ni povezave';
+String errorMessage(Object error) {
+  if (error is! PostgrestException) return 'Ni povezave';
+  return switch (error.message) {
+    'ACTIVE_ORDERS' => 'Miza ima še naročila, ki niso končana',
+    'SESSION_CLOSED' => sessionClosedMessage,
+    _ => 'Napaka: ${error.message}',
+  };
+}
+
+/// Sporočilo, ko gost želi več kosov, kot jih je do premora še na voljo (US-12).
+String quotaMessage(int left) =>
+    'Naročite lahko največ ${piecesLabel(left)}, nato sledi premor';
 
 /// Napako funkcije place_order prevede v sporočilo za gosta.
 String orderErrorMessage(Object error) {
@@ -251,9 +288,9 @@ String orderErrorMessage(Object error) {
   }
   final detail = '${error.details}';
   return switch (error.message) {
-    'ROUND_LIMIT' => 'V enem krogu lahko naročite največ $detail kosov',
+    'ROUND_LIMIT' => quotaMessage(int.tryParse(detail) ?? 0),
     'COOLDOWN' =>
-      'Naslednji krog lahko oddate čez ${((int.tryParse(detail) ?? 60) / 60).ceil()} min',
+      'Premor: naslednje naročilo lahko oddate čez ${((int.tryParse(detail) ?? 60) / 60).ceil()} min',
     'ITEM_UNAVAILABLE' => 'Jed $detail ni več na voljo',
     'BAD_QUANTITY' => 'Neveljavna količina',
     'SESSION_CLOSED' => sessionClosedMessage,

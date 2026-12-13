@@ -16,8 +16,19 @@ const statusLabels = {
   'cancelled': 'Zavrnjeno',
 };
 
-/// Največ kosov na gosta v enem krogu. Ista vrednost kot c_max_per_guest v place_order.
+/// Kosov na gosta do premora. Ista vrednost kot c_per_guest v funkciji quota_state.
 const piecesPerGuest = 5;
+
+/// Število kosov v tožilniku: »1 kos«, »2 kosa«, »3 kose«, »10 kosov«.
+String piecesLabel(int count) {
+  final form = switch (count % 100) {
+    1 => 'kos',
+    2 => 'kosa',
+    3 || 4 => 'kose',
+    _ => 'kosov',
+  };
+  return '$count $form';
+}
 
 /// Največja količina ene jedi v krogu (omejitev stolpca order_items.quantity).
 const maxQuantity = 20;
@@ -51,6 +62,7 @@ class TableSession {
   /// Ura začetka obiska.
   final String started;
 
+  /// Kvota obiska: toliko kosov lahko miza naroči do premora.
   int get maxPieces => guests * piecesPerGuest;
 }
 

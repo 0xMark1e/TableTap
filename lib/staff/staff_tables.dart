@@ -9,6 +9,7 @@ class StaffTables extends StatelessWidget {
   const StaffTables({super.key});
 
   /// Obisk zaključi samo, če nima več krogov v pripravi, in šele po potrditvi.
+  /// Isto pravilo ob zaključku še enkrat preveri strežnik.
   Future<void> _close(BuildContext context, TableSession session) =>
       attempt(context, () async {
         final active = await repo.activeOrderCount(session.id);
@@ -21,13 +22,18 @@ class StaffTables extends StatelessWidget {
           'Zaključim mizo ${session.tableNumber}?',
           'Zaključi',
         );
-        if (confirmed) await repo.endSession(session.id);
+        if (!confirmed) return;
+        final error = await repo.closeSession(session.id);
+        if (error != null && context.mounted) say(context, error);
       });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mize')),
+      appBar: AppBar(
+        title: const Text('Mize'),
+        actions: const [LogoutButton()],
+      ),
       body: Live<List<TableSession>>(
         stream: repo.openSessions,
         builder: (context, sessions) {

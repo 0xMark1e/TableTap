@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tabletap/customer/cart.dart';
+import 'package:tabletap/customer/menu_screen.dart' show countdown;
 import 'package:tabletap/customer/welcome_screen.dart';
 import 'package:tabletap/models.dart';
 import 'package:tabletap/repository.dart';
@@ -69,15 +70,19 @@ void main() {
 
     expect(
       orderErrorMessage(error('ROUND_LIMIT', '10')),
-      'V enem krogu lahko naročite največ 10 kosov',
+      'Naročite lahko največ 10 kosov, nato sledi premor',
+    );
+    expect(
+      orderErrorMessage(error('ROUND_LIMIT', '3')),
+      'Naročite lahko največ 3 kose, nato sledi premor',
     );
     expect(
       orderErrorMessage(error('COOLDOWN', '420')),
-      'Naslednji krog lahko oddate čez 7 min',
+      'Premor: naslednje naročilo lahko oddate čez 7 min',
     );
     expect(
       orderErrorMessage(error('COOLDOWN', '241')),
-      'Naslednji krog lahko oddate čez 5 min',
+      'Premor: naslednje naročilo lahko oddate čez 5 min',
     );
     expect(
       orderErrorMessage(error('ITEM_UNAVAILABLE', 'Sushi losos')),
@@ -91,10 +96,70 @@ void main() {
     );
   });
 
+  // US-12: po oddanem krogu je do premora na voljo manj kosov.
+  test('košarica upošteva preostanek kvote', () {
+    final cart = _cartFor(2);
+    final sushi = _dish(1, 'Sushi losos');
+    var changes = 0;
+    cart.addListener(() => changes++);
+
+    cart.maxPieces = 2;
+    expect(changes, 1);
+    expect(cart.add(sushi), isTrue);
+    expect(cart.add(sushi), isTrue);
+    expect(cart.add(sushi), isFalse);
+    expect(
+      quotaMessage(cart.maxPieces),
+      'Naročite lahko največ 2 kosa, nato sledi premor',
+    );
+    expect(piecesLabel(1), '1 kos');
+    expect(piecesLabel(4), '4 kose');
+    expect(piecesLabel(12), '12 kosov');
+  });
+
+  // US-12: odštevanje premora na zaslonu menija.
+  test('preostanek premora se izpiše v minutah in sekundah', () {
+    expect(countdown(const Duration(minutes: 10)), '10:00');
+    expect(countdown(const Duration(seconds: 545)), '9:05');
+    expect(countdown(const Duration(milliseconds: 1)), '0:01');
+    expect(countdown(const Duration(seconds: -3)), '0:00');
+  });
+
+  // US-06: dejanji osebja na napravi mize sta za geslom računa mize.
+  testWidgets('gumb Osebje ponudi Zapri mizo in Odjavo z geslom', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WelcomeScreen(
+          tableNumber: 7,
+          onStarted: (_) {},
+          onTableClosed: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Osebje'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Geslo računa mize'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Zapri mizo'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Odjava'), findsOneWidget);
+
+    await tester.tap(find.text('Prekliči'));
+    await tester.pumpAndSettle();
+    expect(find.text('Geslo računa mize'), findsNothing);
+  });
+
   // US-04, scenarij »Število gostov izven dovoljenega obsega«.
   testWidgets('število gostov ostane med 1 in 12', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: WelcomeScreen(tableNumber: 7, onStarted: (_) {})),
+      MaterialApp(
+        home: WelcomeScreen(
+          tableNumber: 7,
+          onStarted: (_) {},
+          onTableClosed: () {},
+        ),
+      ),
     );
     final minus = find.widgetWithIcon(IconButton, Icons.remove);
     final plus = find.widgetWithIcon(IconButton, Icons.add);

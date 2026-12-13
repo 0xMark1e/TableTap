@@ -43,13 +43,7 @@ class StaffOrders extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Naročila'),
-          actions: [
-            IconButton(
-              tooltip: 'Odjava',
-              icon: const Icon(Icons.logout),
-              onPressed: repo.signOut,
-            ),
-          ],
+          actions: const [LogoutButton()],
           bottom: TabBar(
             tabs: [for (final label in _tabs.keys) Tab(text: label)],
           ),

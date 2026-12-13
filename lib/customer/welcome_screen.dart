@@ -10,10 +10,14 @@ class WelcomeScreen extends StatefulWidget {
     super.key,
     required this.tableNumber,
     required this.onStarted,
+    required this.onTableClosed,
   });
 
   final int tableNumber;
   final ValueChanged<TableSession> onStarted;
+
+  /// Osebje je izbralo »Zapri mizo«.
+  final VoidCallback onTableClosed;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -35,10 +39,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  Future<void> _staff() async {
+    final action = await showStaffDialog(context);
+    if (action == StaffAction.signOut) await repo.signOut();
+    if (action == StaffAction.closeTable) widget.onTableClosed();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: AppBar(
+        actions: [TextButton(onPressed: _staff, child: const Text('Osebje'))],
+      ),
       body: SafeArea(
         child: Center(
           // Na nizkem zaslonu (telefon v ležeči legi) se vsebina pomika.
@@ -55,17 +68,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Dolg pritisk odpre izhod iz načina gosta (US-06).
-        GestureDetector(
-          onLongPress: () => showDialog<void>(
-            context: context,
-            builder: (_) => const ExitDialog(),
-          ),
-          child: Text(
-            'Miza ${widget.tableNumber}',
-            style: theme.textTheme.displayLarge,
-          ),
-        ),
+        Text('Miza ${widget.tableNumber}', style: theme.textTheme.displayLarge),
         const SizedBox(height: 8),
         Text('Dobrodošli', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 32),
@@ -104,15 +107,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-/// Izhod iz načina gosta: zahteva geslo računa mize, nato napravo odjavi.
-class ExitDialog extends StatefulWidget {
-  const ExitDialog({super.key});
+enum StaffAction { closeTable, signOut }
+
+/// Odpre [StaffDialog]; vrne izbrano dejanje ali null, če ga osebje prekliče.
+Future<StaffAction?> showStaffDialog(BuildContext context) =>
+    showDialog<StaffAction>(
+      context: context,
+      builder: (_) => const StaffDialog(),
+    );
+
+/// Dejanji osebja na napravi mize: »Zapri mizo« in »Odjava« (US-06).
+/// Obe zahtevata geslo računa mize, da gost tablice ne more odjaviti
+/// ali z novim obiskom obiti premora.
+class StaffDialog extends StatefulWidget {
+  const StaffDialog({super.key});
 
   @override
-  State<ExitDialog> createState() => _ExitDialogState();
+  State<StaffDialog> createState() => _StaffDialogState();
 }
 
-class _ExitDialogState extends State<ExitDialog> {
+class _StaffDialogState extends State<StaffDialog> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -123,33 +137,30 @@ class _ExitDialogState extends State<ExitDialog> {
     super.dispose();
   }
 
-  Future<void> _confirm() async {
+  Future<void> _confirm(StaffAction action) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final error = await repo.confirmPassword(_password.text);
     if (!mounted) return;
-    if (error != null) {
-      setState(() {
-        _busy = false;
-        _error = error;
-      });
-      return;
-    }
-    Navigator.of(context).pop();
-    await repo.signOut();
+    if (error == null) return Navigator.of(context).pop(action);
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Izhod iz načina gosta'),
+      title: const Text('Osebje'),
+      // Na nizkem zaslonu s tipkovnico se vsebina pomika.
+      scrollable: true,
       content: TextField(
         controller: _password,
         obscureText: true,
         autofocus: true,
-        onSubmitted: (_) => _confirm(),
         decoration: InputDecoration(
           labelText: 'Geslo računa mize',
           errorText: _error,
@@ -160,8 +171,12 @@ class _ExitDialogState extends State<ExitDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Prekliči'),
         ),
+        FilledButton.tonal(
+          onPressed: _busy ? null : () => _confirm(StaffAction.closeTable),
+          child: const Text('Zapri mizo'),
+        ),
         FilledButton(
-          onPressed: _busy ? null : _confirm,
+          onPressed: _busy ? null : () => _confirm(StaffAction.signOut),
           child: const Text('Odjava'),
         ),
       ],
