@@ -5,7 +5,7 @@
 | **Člani** | Mark Kotnik, Ina Čas |
 | **Repozitorij** | https://github.com/0xMark1e/TableTap |
 | **Platforma in orodja** | Android, Flutter 3.50 (Dart 3.14) + Supabase (PostgreSQL) |
-| **Različica dokumenta** | 0.5, 13. 12. 2026 |
+| **Različica dokumenta** | 0.6, 14. 12. 2026 |
 
 ---
 
@@ -475,7 +475,7 @@ Gost ne vnaša nobenih osebnih podatkov. Aplikacija ne uporablja kamere, lokacij
 ### 4.1 Tok zaslonov
 
 ```mermaid
-flowchart LR
+flowchart TD
     P[Prijava] -->|račun z vlogo staff| N[Naročila]
     P -->|račun mize| I[Izbira mize]
     I -->|Potrdi| D[Pozdravni zaslon]
@@ -499,41 +499,63 @@ flowchart LR
 
 ### 4.2 Zasloni
 
-Skice zaslonov bodo dodane, ko bodo zasloni izdelani in preverjeni na napravi.
+Skice so žični modeli, narisani po izdelanih zaslonih (vir: `docs/img/skice.html`). Vmesnik za gosta je v ležeči legi, vmesnik za zaposlenega v pokončni.
 
 #### Prijava
+
+<img src="img/prijava.png" alt="Skica zaslona Prijava" width="250">
 
 Vnos e-pošte in gesla. Glede na vlogo računa se odpre vmesnik za zaposlenega ali izbira mize. **Pokriva:** US-05
 
 #### Izbira mize
 
+<img src="img/izbira-mize.png" alt="Skica zaslona Izbira mize" width="640">
+
 Zaposleni izbere številko mize (1–50) in potrdi. **Pokriva:** US-06
 
 #### Pozdravni zaslon
 
+<img src="img/pozdravni-zaslon.png" alt="Skica zaslona Pozdravni zaslon" width="640">
+
 Napis »Miza N«, izbira števila gostov (1–12) in gumb »Začni naročanje«. Gumb »Osebje« v naslovni vrstici odpre vnos gesla računa mize z dejanjema »Zapri mizo« in »Odjava«. **Pokriva:** US-04, US-06
 
+Okno »Osebje«, ki ga odpre gumb »Osebje« na pozdravnem zaslonu in na zaslonu menija:
+
+<img src="img/okno-osebje.png" alt="Skica zaslona Okno Osebje" width="640">
+
 #### Meni in košarica
+
+<img src="img/meni.png" alt="Skica zaslona Meni in košarica" width="640">
 
 Levo kategorije, na sredini jedi izbrane kategorije z gumboma za količino, desno košarica z gumbom »Oddaj naročilo«. Košarica kaže, koliko kosov je do premora še na voljo, med premorom pa odštevanje do naslednjega naročila. V naslovni vrstici sta gumba »Moja naročila« in »Osebje«. **Pokriva:** US-01, US-02, US-06, US-11, US-12, US-13
 
 #### Moja naročila
 
+<img src="img/moja-narocila.png" alt="Skica zaslona Moja naročila" width="640">
+
 Seznam krogov tega obiska, najnovejši zgoraj, z uro, postavkami in statusom. **Pokriva:** US-03
 
 #### Naročila
+
+<img src="img/narocila.png" alt="Skica zaslona Naročila" width="250">
 
 Zavihki »Prejeto«, »V pripravi« in »Zaključeno«. Vsako naročilo je kartica s številko mize, uro, postavkami in gumbi za spremembo statusa. V naslovni vrstici tega zaslona ter zaslonov »Meni: urejanje« in »Mize« je gumb »Odjava«. **Pokriva:** US-05, US-07, US-08
 
 #### Meni: urejanje
 
+<img src="img/meni-urejanje.png" alt="Skica zaslona Meni: urejanje" width="250">
+
 Seznam vseh jedi po kategorijah s stikalom »na voljo« in gumbom »Dodaj jed«. **Pokriva:** US-09, US-10, US-13
 
 #### Obrazec jedi
 
+<img src="img/obrazec-jedi.png" alt="Skica zaslona Obrazec jedi" width="250">
+
 Ime, opis, kategorija, gumba »Shrani« in »Izbriši«. **Pokriva:** US-09, US-10
 
 #### Mize
+
+<img src="img/mize.png" alt="Skica zaslona Mize" width="250">
 
 Seznam miz z odprtim obiskom: številka mize, število gostov, ura začetka, gumb »Zaključi«. **Pokriva:** US-11
 
@@ -870,6 +892,7 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 | 0.3 | 13. 12. 2026 | Sledljivost: vmesnik za gosta izdelan (US-01 do US-04, US-12 in tablični del US-13), dodan `test/customer_test.dart`. Projekt Supabase je ustvarjen, shema je nameščena in javna registracija izklopljena. |
 | 0.4 | 13. 12. 2026 | Sledljivost: vmesnik za zaposlenega izdelan (US-07 do US-11 in stikalo »na voljo« iz US-13), dodan `test/staff_test.dart`. Vse zgodbe Must in Should so izdelane, preverjanje na napravi še sledi. |
 | 0.5 | 13. 12. 2026 | US-12 spremenjena: namesto premora po vsakem krogu velja kvota 5 kosov na gosta in 10 minut premora, ko jo miza porabi; tablica kaže preostanek kvote in odštevanje (funkcija `quota_state`, poglavje 8.4). US-06: namesto dolgega pritiska viden gumb »Osebje« z dejanjema »Zapri mizo« in »Odjava«, oboje z geslom računa mize. US-05: odjava na vseh zaslonih zaposlenega. US-11 in NFR-05: obisk zaključi samo funkcija `close_session`. Dodan `supabase/update.sql` za posodobitev obstoječe baze. NFR-01, NFR-08 in NFR-09: preverjanje na telefonu namesto na emulatorju. |
+| 0.6 | 14. 12. 2026 | Dodane skice vseh zaslonov in okna »Osebje« (`docs/img/`). |
 
 ---
 
@@ -879,11 +902,11 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 - [x] Uvod ima vloge, obseg in seznam »izven obsega«.
 - [x] Vsaka zgodba ima oznako, del »da …«, prioriteto MoSCoW in vsaj dva scenarija Given / When / Then.
 - [x] Nefunkcionalne zahteve so merljive in vključujejo varnost, zasebnost in dovoljenja.
-- [ ] Vsak zaslon ima skico in seznam zgodb, ki jih pokriva.
+- [x] Vsak zaslon ima skico in seznam zgodb, ki jih pokriva.
 - [x] Diagram konteksta C4 in diagram plasti aplikacije. Diagram vsebnikov, če ima aplikacija strežnik ali zunanje storitve.
 - [x] Podatkovni model (ER diagram ali shema dokumentov) in tabela atributov za vsako entiteto. Jasno je, kje so podatki shranjeni.
 - [x] Vsak zunanji API ima primer zahteve in odgovora ter opis napak.
 - [x] Vsaj en sekvenčni diagram, z oddaljenimi podatki vsaj dva. Diagram stanj za objekte s statusi, algoritmi z vhodom, izhodom, pravilom in primerom.
 - [x] Razdelki »(če velja)«, ki jih aplikacija nima, imajo en stavek, zakaj ne.
-- [ ] Tabela sledljivosti je posodobljena s trenutnim stanjem aplikacije.
+- [x] Tabela sledljivosti je posodobljena s trenutnim stanjem aplikacije.
 - [x] Diagrami se na GitHubu pravilno izrišejo.
