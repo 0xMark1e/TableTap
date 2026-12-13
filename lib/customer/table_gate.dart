@@ -17,7 +17,7 @@ class TableGate extends StatefulWidget {
 }
 
 class _TableGateState extends State<TableGate> {
-  late Future<(int?, TableSession?)> _state = _load();
+  late Future<(int?, TableSession?)> _state = _load()..ignore();
 
   // Vmesnik za gosta je narejen za ležeč zaslon (NFR-08).
   @override
@@ -40,10 +40,15 @@ class _TableGateState extends State<TableGate> {
     return (table, table == null ? null : await repo.openSession(table));
   }
 
-  void _reload() => setState(() => _state = _load());
+  // Telo v zavitih oklepajih: setState ne sme dobiti funkcije, ki vrne Future.
+  // ignore(): napako pokaže FutureBuilder, zato ne sme veljati za neobravnavano.
+  void _reload() => setState(() {
+    _state = _load()..ignore();
+  });
 
-  void _show(int table, TableSession? session) =>
-      setState(() => _state = Future.value((table, session)));
+  void _show(int table, TableSession? session) => setState(() {
+    _state = Future.value((table, session));
+  });
 
   @override
   Widget build(BuildContext context) {

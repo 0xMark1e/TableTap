@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tabletap/customer/table_gate.dart';
 import 'package:tabletap/login_screen.dart';
@@ -50,5 +52,24 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Potrdi'));
     expect(confirmed, 7);
+  });
+
+  // US-06: po potrditvi si naprava zapomni mizo in preveri, ali ima odprt obisk.
+  // Strežnika v testu ni, zato mora ponuditi ponovni poskus.
+  testWidgets('potrjena miza se shrani, brez strežnika sledi »Poskusi znova«', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await tester.pumpWidget(const MaterialApp(home: TableGate()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('7'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Potrdi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Poskusi znova'), findsOneWidget);
+    expect(await repo.tableNumber(), 7);
   });
 }
