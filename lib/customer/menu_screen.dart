@@ -7,6 +7,7 @@ import '../repository.dart';
 import '../widgets.dart';
 import 'cart.dart';
 import 'orders_screen.dart';
+import 'welcome_screen.dart' show ExitDialog;
 
 /// Meni in košarica odprtega obiska (US-01, US-02, US-12, US-13).
 class MenuScreen extends StatefulWidget {
@@ -71,7 +72,14 @@ class _MenuScreenState extends State<MenuScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Miza ${widget.session.tableNumber}'),
+        // Dolg pritisk odpre izhod iz načina gosta, enako kot na pozdravnem zaslonu.
+        title: GestureDetector(
+          onLongPress: () => showDialog<void>(
+            context: context,
+            builder: (_) => const ExitDialog(),
+          ),
+          child: Text('Miza ${widget.session.tableNumber}'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).push(
