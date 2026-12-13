@@ -39,61 +39,67 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      body: Center(
-        child: Column(
+      body: SafeArea(
+        child: Center(
+          // Na nizkem zaslonu (telefon v ležeči legi) se vsebina pomika.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: _content(theme),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(ThemeData theme) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Dolg pritisk odpre izhod iz načina gosta (US-06).
+        GestureDetector(
+          onLongPress: () => showDialog<void>(
+            context: context,
+            builder: (_) => const ExitDialog(),
+          ),
+          child: Text(
+            'Miza ${widget.tableNumber}',
+            style: theme.textTheme.displayLarge,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text('Dobrodošli', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 32),
+        Text('Število gostov', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Dolg pritisk odpre izhod iz načina gosta (US-06).
-            GestureDetector(
-              onLongPress: () => showDialog<void>(
-                context: context,
-                builder: (_) => const ExitDialog(),
-              ),
+            IconButton.filledTonal(
+              tooltip: 'Manj gostov',
+              icon: const Icon(Icons.remove),
+              onPressed: _guests > 1 ? () => setState(() => _guests--) : null,
+            ),
+            SizedBox(
+              width: 72,
               child: Text(
-                'Miza ${widget.tableNumber}',
-                style: theme.textTheme.displayLarge,
+                '$_guests',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.displaySmall,
               ),
             ),
-            const SizedBox(height: 8),
-            Text('Dobrodošli', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 32),
-            Text('Število gostov', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton.filledTonal(
-                  tooltip: 'Manj gostov',
-                  icon: const Icon(Icons.remove),
-                  onPressed: _guests > 1
-                      ? () => setState(() => _guests--)
-                      : null,
-                ),
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    '$_guests',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.displaySmall,
-                  ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Več gostov',
-                  icon: const Icon(Icons.add),
-                  onPressed: _guests < 12
-                      ? () => setState(() => _guests++)
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            FilledButton(
-              onPressed: _busy ? null : _start,
-              child: const Text('Začni naročanje'),
+            IconButton.filledTonal(
+              tooltip: 'Več gostov',
+              icon: const Icon(Icons.add),
+              onPressed: _guests < 12 ? () => setState(() => _guests++) : null,
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 32),
+        FilledButton(
+          onPressed: _busy ? null : _start,
+          child: const Text('Začni naročanje'),
+        ),
+      ],
     );
   }
 }

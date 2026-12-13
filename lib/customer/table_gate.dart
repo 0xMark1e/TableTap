@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -17,6 +18,22 @@ class TableGate extends StatefulWidget {
 
 class _TableGateState extends State<TableGate> {
   late Future<(int?, TableSession?)> _state = _load();
+
+  // Vmesnik za gosta je narejen za ležeč zaslon (NFR-08).
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations([]);
+    super.dispose();
+  }
 
   Future<(int?, TableSession?)> _load() async {
     final table = await repo.tableNumber();
