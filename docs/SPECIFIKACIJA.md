@@ -815,7 +815,7 @@ stateDiagram-v2
 
 ## Kontrolni seznam pred oddajo
 
-- [ ] Dokument je v repozitoriju kot `docs/SPECIFIKACIJA.md`, repozitorij je javen, `README.md` kaže nanj.
+- [x] Dokument je v repozitoriju kot `docs/SPECIFIKACIJA.md`, repozitorij je javen, `README.md` kaže nanj.
 - [x] Uvod ima vloge, obseg in seznam »izven obsega«.
 - [x] Vsaka zgodba ima oznako, del »da …«, prioriteto MoSCoW in vsaj dva scenarija Given / When / Then.
 - [x] Nefunkcionalne zahteve so merljive in vključujejo varnost, zasebnost in dovoljenja.
@@ -826,4 +826,4 @@ stateDiagram-v2
 - [x] Vsaj en sekvenčni diagram, z oddaljenimi podatki vsaj dva. Diagram stanj za objekte s statusi, algoritmi z vhodom, izhodom, pravilom in primerom.
 - [x] Razdelki »(če velja)«, ki jih aplikacija nima, imajo en stavek, zakaj ne.
 - [ ] Tabela sledljivosti je posodobljena s trenutnim stanjem aplikacije.
-- [ ] Diagrami se na GitHubu pravilno izrišejo.
+- [x] Diagrami se na GitHubu pravilno izrišejo.
