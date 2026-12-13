@@ -5,7 +5,7 @@
 | **Člani** | Mark Kotnik, Ina Čas |
 | **Repozitorij** | https://github.com/0xMark1e/TableTap |
 | **Platforma in orodja** | Android, Flutter 3.50 (Dart 3.14) + Supabase (PostgreSQL) |
-| **Različica dokumenta** | 0.4, 13. 12. 2026 |
+| **Različica dokumenta** | 0.5, 13. 12. 2026 |
 
 ---
 
@@ -28,12 +28,12 @@ Restavracije s ponudbo »all you can eat« (na primer Kitajska Panda) naročila 
 
 - pregled menija po šestih kategorijah na tablici,
 - oddajo naročila (kroga) za mizo in sprotno spremljanje njegovega statusa,
-- začetek obiska z vnosom števila gostov in zaključek mize s strani zaposlenega,
-- prijavo zaposlenega z e-pošto in geslom,
+- začetek obiska z vnosom števila gostov in zaključek mize (zaposleni na svoji napravi ali osebje na tablici mize),
+- prijavo in odjavo zaposlenega z e-pošto in geslom,
 - sprotni seznam naročil vseh miz in spreminjanje njihovega statusa,
 - dodajanje, urejanje in brisanje jedi ter oznako »ni na voljo«,
 - nastavitev tablice kot naprave določene mize,
-- omejitev kroga na 5 kosov na gosta in 10 minut premora med krogi.
+- kvoto 5 kosov na gosta in 10 minut premora, ko jo miza porabi, z odštevanjem na tablici.
 
 **Izven obsega** (v tej različici aplikacija tega ne dela):
 
@@ -52,10 +52,12 @@ Restavracije s ponudbo »all you can eat« (na primer Kitajska Panda) naročila 
 | Miza | Fizična miza v restavraciji s številko od 1 do 50. |
 | Naprava mize | Tablica, prijavljena z računom mize in nastavljena na eno številko mize. Prikazuje vmesnik za gosta. |
 | Račun mize | Uporabniški račun brez vloge `staff`. Sme brati meni, odpreti obisk in oddati naročilo, ne sme pa spreminjati menija ali statusov. |
-| Obisk | Čas od trenutka, ko gostje na tablici tapnejo »Začni naročanje«, do trenutka, ko zaposleni mizo zaključi. Miza ima največ en odprt obisk. |
+| Obisk | Čas od trenutka, ko gostje na tablici tapnejo »Začni naročanje«, do trenutka, ko osebje mizo zaključi. Miza ima največ en odprt obisk. |
 | Krog | Eno oddano naročilo: seznam jedi s količinami, ki ga gost odda naenkrat. Obisk ima poljubno število krogov. |
 | Kos | Ena enota jedi v krogu. Krog z 2 × pomladni zavitek in 1 × miso juha ima 3 kose. |
 | Status | Stanje kroga: Prejeto, V pripravi, Postreženo ali Zavrnjeno. |
+| Kvota | Število kosov, ki jih miza lahko naroči do premora: 5 na gosta. Porabi jo lahko v enem ali več krogih. |
+| Premor | 10 minut po krogu, s katerim miza porabi kvoto. Med premorom oddaja naročila ni mogoča, po njem velja nova kvota. |
 
 ---
 
@@ -180,11 +182,16 @@ Scenario: Ni povezave
   Given naprava nima omrežne povezave
   When zaposleni tapne »Prijava«
   Then se izpiše »Ni povezave«
+
+Scenario: Odjava zaposlenega
+  Given zaposleni je prijavljen in gleda zaslon »Naročila«, »Meni« ali »Mize«
+  When tapne gumb »Odjava« v naslovni vrstici
+  Then se prikaže zaslon za prijavo
 ```
 
 ### US-06: Nastavitev tablice kot mize
 
-**Kot** zaposleni **želim** tablico nastaviti na številko mize, **da** naročila s te tablice pridejo pod pravo mizo in da gost ne more iz vmesnika za goste.
+**Kot** zaposleni **želim** tablico nastaviti na številko mize, jo zapreti ali odjaviti, **da** naročila s te tablice pridejo pod pravo mizo in da gost ne more iz vmesnika za goste.
 
 **Prioriteta:** Must
 
@@ -195,15 +202,28 @@ Scenario: Nastavitev mize
   Then se prikaže pozdravni zaslon z napisom »Miza 7«
   And po ponovnem zagonu aplikacije je tablica še vedno miza 7
 
-Scenario: Izhod iz načina gosta zahteva geslo
+Scenario: Dejanja osebja zahtevajo geslo
   Given tablica prikazuje vmesnik za gosta mize 7
-  When nekdo 0,5 s drži napis »Miza 7« in vnese napačno geslo računa mize
+  When nekdo tapne »Osebje«, vnese napačno geslo računa mize in tapne »Odjava« ali »Zapri mizo«
   Then se izpiše »Napačno geslo« in vmesnik za gosta ostane odprt
 
-Scenario: Izhod s pravilnim geslom
-  When zaposleni 0,5 s drži napis »Miza 7« in vnese pravilno geslo računa mize
+Scenario: Odjava tablice
+  When zaposleni tapne »Osebje«, vnese pravilno geslo računa mize in tapne »Odjava«
   Then se tablica odjavi in prikaže zaslon za prijavo
+
+Scenario: Zapri mizo
+  Given vsi krogi mize 7 so »Postreženo« ali »Zavrnjeno«
+  When zaposleni tapne »Osebje«, vnese pravilno geslo računa mize in tapne »Zapri mizo«
+  Then je obisk mize 7 zaključen
+  And tablica prikaže zaslon »Izbira mize«
+
+Scenario: Zapri mizo z nedokončanimi naročili
+  Given miza 7 ima krog v statusu »Prejeto« ali »V pripravi«
+  When zaposleni tapne »Osebje«, vnese pravilno geslo računa mize in tapne »Zapri mizo«
+  Then se izpiše »Miza ima še naročila, ki niso končana« in meni mize 7 ostane odprt
 ```
+
+Gumb »Osebje« je viden na pozdravnem zaslonu in na zaslonu menija. Geslo je potrebno zato, ker bi gost brez njega tablico odjavil ali z zaprtjem mize in novim obiskom obšel premor iz US-12.
 
 ### US-07: Pregled prejetih naročil
 
@@ -310,6 +330,11 @@ Scenario: Zaključek mize
   Then miza 7 izgine s seznama odprtih miz
   And tablica mize 7 v manj kot 3 s prikaže pozdravni zaslon
 
+Scenario: Zaključek na tablici mize
+  Given miza 7 ima odprt obisk in vsi njeni krogi so »Postreženo« ali »Zavrnjeno«
+  When osebje na tablici mize 7 izbere »Zapri mizo« (US-06)
+  Then miza 7 izgine s seznama odprtih miz
+
 Scenario: Miza ima še odprte kroge
   Given miza 7 ima 2 kroga v statusu »Prejeto« ali »V pripravi«
   When zaposleni tapne »Zaključi«
@@ -321,28 +346,37 @@ Scenario: Ni odprtih miz
   Then se izpiše »Ni odprtih miz«
 ```
 
-### US-12: Omejitev kroga
+### US-12: Kvota in premor
 
-**Kot** zaposleni **želim**, da je krog omejen na 5 kosov na gosta in da je med krogi 10 minut premora, **da** kuhinja ne pripravlja hrane, ki ostane na mizi.
+**Kot** zaposleni **želim**, da miza po 5 naročenih kosih na gosta dobi 10 minut premora, **da** kuhinja ne pripravlja hrane, ki ostane na mizi.
 
 **Prioriteta:** Should
 
 ```gherkin
-Scenario: Krog v okviru omejitve
-  Given obisk s 3 gosti in košarica s 15 kosi
-  When gost tapne »Oddaj naročilo«
-  Then je naročilo oddano
+Scenario: Več krogov v okviru kvote
+  Given obisk z 2 gostoma, ki je že naročil 4 kose
+  When gost odda krog s 3 kosi
+  Then je naročilo oddano brez premora
+  And košarica kaže, da so do premora na voljo še 3 kosi
 
 Scenario: Preveč kosov
-  Given obisk z 2 gostoma in košarica z 10 kosi
+  Given obisk z 2 gostoma, ki še ni naročil ničesar, in košarica z 10 kosi
   When gost poskusi dodati 11. kos
-  Then se izpiše »V enem krogu lahko naročite največ 10 kosov« in kos se ne doda
+  Then se izpiše »Naročite lahko največ 10 kosov, nato sledi premor« in kos se ne doda
 
-Scenario: Premor med krogi
-  Given gost je zadnji krog oddal pred 3 minutami
-  When gost tapne »Oddaj naročilo«
-  Then se izpiše »Naslednji krog lahko oddate čez 7 min« in naročilo se ne odda
+Scenario: Premor po porabljeni kvoti
+  Given obisk z 2 gostoma je naročil 10 kosov
+  When gost odpre zaslon menija
+  Then je gumb »Oddaj naročilo« onemogočen
+  And nad njim teče odštevanje »Premor: naslednje naročilo čez 9:59«
+
+Scenario: Konec premora
+  Given od kroga, s katerim je miza porabila kvoto, je minilo 10 minut
+  When gost odda krog z 10 kosi
+  Then je naročilo oddano
 ```
+
+Med premorom gost lahko sestavlja košarico za naslednji krog. Zavrnjeni krogi se v kvoto ne štejejo.
 
 ### US-13: Jed ni na voljo
 
@@ -412,15 +446,15 @@ Scenario: Ponovni klic
 
 | Oznaka | Kategorija | Zahteva | Kako preverimo |
 |---|---|---|---|
-| NFR-01 | Zmogljivost | Meni s 100 jedmi se po odprtju zaslona prikaže v manj kot 2 s na emulatorju Pixel Tablet (Android 16, API 36) prek omrežja Wi-Fi. | V bazo vstavimo 100 jedi in merimo čas od odprtja zaslona do izrisa seznama. |
+| NFR-01 | Zmogljivost | Meni s 100 jedmi se po odprtju zaslona prikaže v manj kot 2 s na telefonu Samsung SM-S731B (Android 17) prek omrežja Wi-Fi. | V bazo vstavimo 100 jedi in merimo čas od odprtja zaslona do izrisa seznama. |
 | NFR-02 | Zmogljivost | Sprememba statusa naročila ali novo naročilo je na drugi napravi vidno v manj kot 3 s. | Dve napravi ena ob drugi, štoparica, 5 ponovitev. |
 | NFR-03 | Varnost (MASVS-NETWORK) | Vsa komunikacija s strežnikom poteka prek HTTPS in WSS. Nešifriran promet je onemogočen. | `AndroidManifest.xml` nima `usesCleartextTraffic="true"`; naslov strežnika se začne s `https://`. |
 | NFR-04 | Varnost (MASVS-AUTH) | Brez prijave ni mogoče prebrati ali spremeniti nobenega podatka. | `supabase/test.sql`: vloga `anon` ne vidi nobene vrstice in ne more klicati `place_order`. |
-| NFR-05 | Varnost (MASVS-AUTH) | Račun mize ne more spreminjati menija, statusov naročil ali zaključiti obiska; to sme samo račun z vlogo `staff`. Pravila veljajo na strežniku (RLS), ne samo v vmesniku. | `supabase/test.sql`: račun brez vloge `staff` pri vstavljanju jedi in spremembi statusa dobi napako ali 0 spremenjenih vrstic. |
+| NFR-05 | Varnost (MASVS-AUTH) | Račun mize ne more spreminjati menija ali statusov naročil; to sme samo račun z vlogo `staff`. Obisk se zaključi samo prek funkcije `close_session`, ki zavrne obisk z nedokončanimi krogi. Pravila veljajo na strežniku (RLS in funkcije), ne samo v vmesniku. | `supabase/test.sql`: račun brez vloge `staff` pri vstavljanju jedi in spremembi statusa dobi napako ali 0 spremenjenih vrstic; neposredna sprememba `ended_at` je zavrnjena za oba računa; `close_session` z nedokončanimi krogi vrne `ACTIVE_ORDERS`. |
 | NFR-06 | Varnost (MASVS-STORAGE) | Aplikacija gesel ne shranjuje. Na napravi sta samo žeton seje in številka mize. V aplikaciji in repozitoriju je samo javni ključ Supabase, skrbniškega ključa (`service_role`) ni. | Pregled kode in iskanje niza `service_role` v repozitoriju. |
 | NFR-07 | Dostopnost | Vse dotikalne površine so velike vsaj 48 × 48 dp. Kontrast besedila je vsaj 4,5 : 1. | Samodejni test `androidTapTargetGuideline` in `textContrastGuideline` iz paketa `flutter_test`. |
-| NFR-08 | Združljivost | Aplikacija deluje na Androidu 7.0 (API 24) in novejših. Vmesnik za gosta je narejen za ležečo tablico širine vsaj 600 dp, vmesnik za zaposlenega za telefon in tablico. | `minSdk = 24` v nastavitvah gradnje; ročni test na emulatorjih Pixel Tablet in Pixel 8. |
-| NFR-09 | Zanesljivost | Brez povezave aplikacija prikaže pasico »Ni povezave«, zadnji naloženi meni ostane viden, oddaja naročila je onemogočena. Po vrnitvi povezave se podatki osvežijo v manj kot 5 s brez ponovnega zagona. | Na emulatorju vklopimo letalski način, nato ga izklopimo. |
+| NFR-08 | Združljivost | Aplikacija deluje na Androidu 7.0 (API 24) in novejših. Vmesnik za gosta je narejen za ležečo tablico širine vsaj 600 dp, vmesnik za zaposlenega za telefon in tablico. | `minSdk = 24` v nastavitvah gradnje; ročni test na telefonu Samsung SM-S731B (Android 17), vmesnik za gosta v ležeči legi (832 dp). |
+| NFR-09 | Zanesljivost | Brez povezave aplikacija prikaže pasico »Ni povezave«, zadnji naloženi meni ostane viden, oddaja naročila je onemogočena. Po vrnitvi povezave se podatki osvežijo v manj kot 5 s brez ponovnega zagona. | Na napravi vklopimo letalski način, nato ga izklopimo. |
 | NFR-10 | Celovitost podatkov | Krog in njegove postavke se shranijo v eni transakciji: v bazi ni kroga brez postavk. | `supabase/test.sql`: klic `place_order` z neveljavno postavko ne pusti vrstice v tabeli `orders`. |
 
 ### 3.1 Osebni podatki in dovoljenja
@@ -449,17 +483,23 @@ flowchart LR
     M -->|Moja naročila| O[Moja naročila]
     O -->|Nazaj| M
     M -->|zaposleni zaključi mizo| D
-    D -->|dolg pritisk in geslo| P
+    D -->|Osebje, geslo, Odjava| P
+    M -->|Osebje, geslo, Odjava| P
+    D -->|Osebje, geslo, Zapri mizo| I
+    M -->|Osebje, geslo, Zapri mizo| I
+    I -->|Odjava| P
     N <-->|spodnja navigacija| U[Meni: urejanje]
     N <-->|spodnja navigacija| Z[Mize]
     U -->|Dodaj jed ali tap na jed| F[Obrazec jedi]
     F -->|Shrani| U
     N -->|Odjava| P
+    U -->|Odjava| P
+    Z -->|Odjava| P
 ```
 
 ### 4.2 Zasloni
 
-Skice zaslonov bodo dodane, ko bodo zasloni izdelani in preverjeni na emulatorju.
+Skice zaslonov bodo dodane, ko bodo zasloni izdelani in preverjeni na napravi.
 
 #### Prijava
 
@@ -471,11 +511,11 @@ Zaposleni izbere številko mize (1–50) in potrdi. **Pokriva:** US-06
 
 #### Pozdravni zaslon
 
-Napis »Miza N«, izbira števila gostov (1–12) in gumb »Začni naročanje«. Dolg pritisk na napis mize odpre vnos gesla za izhod. **Pokriva:** US-04, US-06
+Napis »Miza N«, izbira števila gostov (1–12) in gumb »Začni naročanje«. Gumb »Osebje« v naslovni vrstici odpre vnos gesla računa mize z dejanjema »Zapri mizo« in »Odjava«. **Pokriva:** US-04, US-06
 
 #### Meni in košarica
 
-Levo kategorije, na sredini jedi izbrane kategorije z gumboma za količino, desno košarica z gumbom »Oddaj naročilo«. **Pokriva:** US-01, US-02, US-12, US-13
+Levo kategorije, na sredini jedi izbrane kategorije z gumboma za količino, desno košarica z gumbom »Oddaj naročilo«. Košarica kaže, koliko kosov je do premora še na voljo, med premorom pa odštevanje do naslednjega naročila. V naslovni vrstici sta gumba »Moja naročila« in »Osebje«. **Pokriva:** US-01, US-02, US-06, US-11, US-12, US-13
 
 #### Moja naročila
 
@@ -483,7 +523,7 @@ Seznam krogov tega obiska, najnovejši zgoraj, z uro, postavkami in statusom. **
 
 #### Naročila
 
-Zavihki »Prejeto«, »V pripravi« in »Zaključeno«. Vsako naročilo je kartica s številko mize, uro, postavkami in gumbi za spremembo statusa. **Pokriva:** US-07, US-08
+Zavihki »Prejeto«, »V pripravi« in »Zaključeno«. Vsako naročilo je kartica s številko mize, uro, postavkami in gumbi za spremembo statusa. V naslovni vrstici tega zaslona ter zaslonov »Meni: urejanje« in »Mize« je gumb »Odjava«. **Pokriva:** US-05, US-07, US-08
 
 #### Meni: urejanje
 
@@ -512,14 +552,14 @@ flowchart TB
 
 ### 5.2 Vsebniki (C4, raven 2)
 
-Lastnega strežnika nimamo. Zaledje je gostovana storitev Supabase; poslovna pravila, ki morajo veljati ne glede na odjemalca (pravice vlog, omejitev kroga, transakcijska oddaja), so zapisana v bazi kot pravila RLS in funkcija `place_order` v datoteki `supabase/schema.sql`.
+Lastnega strežnika nimamo. Zaledje je gostovana storitev Supabase; poslovna pravila, ki morajo veljati ne glede na odjemalca (pravice vlog, kvota in premor, transakcijska oddaja, zaključek obiska), so zapisana v bazi kot pravila RLS in funkcije `place_order`, `quota_state` in `close_session` v datoteki `supabase/schema.sql`.
 
 ```mermaid
 flowchart LR
     APP[TableTap<br/>Flutter, Android] -->|HTTPS / JSON| AUTH[Supabase Auth<br/>prijava, žetoni JWT]
     APP -->|HTTPS / JSON| REST[Supabase Data API<br/>PostgREST]
     APP -->|WSS| RT[Supabase Realtime<br/>obvestila o spremembah]
-    REST --> DB[(PostgreSQL<br/>tabele, RLS, place_order)]
+    REST --> DB[(PostgreSQL<br/>tabele, RLS, funkcije)]
     RT --> DB
     AUTH --> DB
     APP --> LDB[(shared_preferences<br/>žeton seje, številka mize)]
@@ -595,7 +635,7 @@ erDiagram
 | table_number | int | da | Številka mize, 1–50. Edinstveni indeks dovoli največ en odprt obisk na mizo. |
 | guests | int | da | Število gostov, 1–12. |
 | started_at | timestamptz | da | Začetek obiska. |
-| ended_at | timestamptz | ne | Čas zaključka; prazno, dokler je obisk odprt. |
+| ended_at | timestamptz | ne | Čas zaključka; prazno, dokler je obisk odprt. Nastavi ga samo funkcija `close_session`. |
 
 ### orders (krog)
 
@@ -664,10 +704,17 @@ Content-Type: application/json
 | `SESSION_CLOSED` | — | »Obisk je zaključen« in vrnitev na pozdravni zaslon |
 | `BAD_QUANTITY` | — | »Neveljavna količina« |
 | `ITEM_UNAVAILABLE` | ime jedi | »Jed ‹ime› ni več na voljo« |
-| `ROUND_LIMIT` | največje število kosov | »V enem krogu lahko naročite največ ‹n› kosov« |
-| `COOLDOWN` | preostale sekunde | »Naslednji krog lahko oddate čez ‹n› min« |
+| `ROUND_LIMIT` | število kosov, ki so do premora še na voljo | »Naročite lahko največ ‹n› kosov, nato sledi premor« |
+| `COOLDOWN` | preostale sekunde premora | »Premor: naslednje naročilo lahko oddate čez ‹n› min« |
 
 Ob prekoračenem času ali brez povezave aplikacija izpiše »Ni povezave. Naročilo ni bilo oddano.« in košarico pusti nespremenjeno. Ob napaki 401 (žeton je potekel in ga ni mogoče obnoviti) aplikacija prikaže zaslon za prijavo.
+
+Aplikacija kliče še dve funkciji baze, obe z enim parametrom `p_session_id`:
+
+| Funkcija | Kdaj jo aplikacija kliče | Odgovor | Napake |
+|---|---|---|---|
+| `quota_state` | Tablica ob odprtju menija, po vsaki spremembi krogov obiska in ob izteku premora. | `used` (kosi, naročeni od zadnjega premora), `quota` (kvota obiska), `wait_seconds` (preostanek premora; 0, če premora ni) | — |
+| `close_session` | Zaposleni na zaslonu »Mize« (»Zaključi«) in osebje na tablici (»Zapri mizo«). | brez vsebine | `SESSION_CLOSED`: obisk je že zaključen, aplikacija to šteje za uspeh. `ACTIVE_ORDERS` s številom nedokončanih krogov v `details`: »Miza ima še naročila, ki niso končana«. |
 
 ### API-ji naprave
 
@@ -758,27 +805,37 @@ stateDiagram-v2
     state "Odprt" as O
     state "Zaključen" as Z
     [*] --> O : gost tapne »Začni naročanje«
-    O --> Z : zaposleni tapne »Zaključi« in ni odprtih krogov
+    O --> Z : osebje tapne »Zaključi« ali »Zapri mizo« in ni odprtih krogov
     Z --> [*]
 ```
 
-### 8.4 Algoritem: omejitev kroga
+Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« ali »V pripravi« vrne `ACTIVE_ORDERS`. Neposredna sprememba `ended_at` ni dovoljena nobenemu računu.
 
-- **Vhod:** število gostov obiska `g` (celo število, 1–12); količine postavk kroga `q₁ … qₙ` (cela števila, kosi); čas oddaje zadnjega nezavrnjenega kroga istega obiska `t_zadnji` (lahko ga ni); trenutni čas strežnika `t`.
-- **Izhod:** krog je sprejet ali zavrnjen s kodo `ROUND_LIMIT` oziroma `COOLDOWN`.
+### 8.4 Algoritem: kvota in premor
+
+- **Vhod:** število gostov obiska `g` (celo število, 1–12); nezavrnjeni krogi obiska po času oddaje, vsak s časom `tᵢ` in številom kosov `kᵢ`; količine postavk novega kroga `q₁ … qₙ` (cela števila, kosi); trenutni čas strežnika `t`.
+- **Izhod:** krog je sprejet ali zavrnjen s kodo `ROUND_LIMIT` oziroma `COOLDOWN`. Za prikaz na tablici še trojica: porabljeni kosi, kvota in preostanek premora v sekundah.
 - **Pravilo:**
 
   ```text
-  kosi   = q₁ + … + qₙ
-  največ = g × 5
-  če kosi > največ:                         zavrni ROUND_LIMIT (details = največ)
-  če t_zadnji obstaja in t − t_zadnji < 10 min:
-                                            zavrni COOLDOWN (details = 600 − (t − t_zadnji) v sekundah)
-  sicer:                                    sprejmi
+  kvota      = g × 5
+  porabljeno = 0
+  konec      = ni premora
+
+  za vsak nezavrnjen krog (tᵢ, kᵢ) po času oddaje:
+      če je premor in tᵢ ≥ konec:     porabljeno = 0, konec = ni premora
+      porabljeno = porabljeno + kᵢ
+      če porabljeno ≥ kvota:          konec = tᵢ + 10 min
+  če je premor in t ≥ konec:          porabljeno = 0, konec = ni premora
+
+  kosi = q₁ + … + qₙ
+  če je premor:                       zavrni COOLDOWN (details = konec − t v sekundah)
+  če porabljeno + kosi > kvota:       zavrni ROUND_LIMIT (details = kvota − porabljeno)
+  sicer:                              sprejmi
   ```
 
-- **Robni primeri:** prvi krog obiska nima premora; zavrnjeni krogi se pri premoru ne štejejo; prazen krog je zavrnjen z `EMPTY_ORDER`; količina manjša od 1 ali večja od 20 je zavrnjena z `BAD_QUANTITY`. Pravilo se izvaja na strežniku v funkciji `place_order`, aplikacija omejitev kosov dodatno preveri že ob dodajanju v košarico.
-- **Primer:** obisk s 3 gosti, največ 3 × 5 = 15 kosov. Ob 18:02 gost odda 4 × sushi losos, 6 × pomladni zavitek in 5 × ocvrti rezanci, skupaj 15 kosov: sprejeto. Ob 18:07 poskusi oddati nov krog: od zadnjega je minilo 300 s, zato `COOLDOWN` z vrednostjo 300 in sporočilo »Naslednji krog lahko oddate čez 5 min«. Ob 18:12 je krog s 16 kosi zavrnjen z `ROUND_LIMIT` (15), krog s 15 kosi pa sprejet.
+- **Robni primeri:** kvoto lahko miza porabi v enem krogu ali v več krogih; krog, ki bi kvoto presegel, je zavrnjen v celoti; zavrnjeni krogi se ne štejejo, zato premora ni več, če zaposleni zavrne krog, ki ga je sprožil; prazen krog je zavrnjen z `EMPTY_ORDER`; količina manjša od 1 ali večja od 20 je zavrnjena z `BAD_QUANTITY`. Pravilo se izvaja na strežniku v funkciji `quota_state`, ki jo kliče `place_order`. Aplikacija isto funkcijo kliče za prikaz preostanka in odštevanja, omejitev kosov pa dodatno preveri že ob dodajanju v košarico.
+- **Primer:** obisk z 2 gostoma, kvota 2 × 5 = 10 kosov. Ob 18:02 gost odda 4 × sushi losos: sprejeto, do premora je na voljo še 6 kosov. Ob 18:05 poskusi oddati 7 kosov: `ROUND_LIMIT` (6) in sporočilo »Naročite lahko največ 6 kosov, nato sledi premor«. Ob 18:06 odda 6 × pomladni zavitek: sprejeto, kvota je porabljena in premor traja do 18:16. Ob 18:11 poskusi oddati nov krog: `COOLDOWN` z vrednostjo 300 in sporočilo »Premor: naslednje naročilo lahko oddate čez 5 min«. Ob 18:16 velja nova kvota 10 kosov.
 
 ---
 
@@ -790,14 +847,14 @@ stateDiagram-v2
 | US-02 Oddaja naročila | Must | Meni in košarica | avtomatski test `test/customer_test.dart` (sporočila napak); ročni test po scenarijih; `supabase/test.sql` | v delu: oddaja izdelana, na napravi še nepreverjena |
 | US-03 Spremljanje statusa | Must | Moja naročila | ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-04 Začetek obiska | Must | Pozdravni zaslon | avtomatski test `test/customer_test.dart` (število gostov); ročni test po scenarijih | v delu: zaslon izdelan, na napravi še nepreverjen |
-| US-05 Prijava | Must | Prijava | avtomatski test `test/login_test.dart` (prazna polja, sporočila napak); ročni test po scenarijih | v delu: zaslon izdelan, prijava na strežnik še ni preverjena |
-| US-06 Nastavitev tablice kot mize | Must | Izbira mize, Pozdravni zaslon | avtomatski test `test/login_test.dart` (izbira številke); ročni test po scenarijih | v delu: izbira mize in izhod z geslom izdelana, še nepreverjena na napravi |
+| US-05 Prijava | Must | Prijava, Naročila, Meni: urejanje, Mize | avtomatski test `test/login_test.dart` (prazna polja, sporočila napak); ročni test po scenarijih | v delu: prijava in odjava izdelani, na napravi še nepreverjeni v celoti |
+| US-06 Nastavitev tablice kot mize | Must | Izbira mize, Pozdravni zaslon, Meni in košarica | avtomatska testa `test/login_test.dart` (izbira številke) in `test/customer_test.dart` (okno »Osebje«); `supabase/test.sql` (`close_session`); ročni test po scenarijih | v delu: izbira mize, »Zapri mizo« in »Odjava« z geslom izdelani, na napravi še nepreverjeni v celoti |
 | US-07 Pregled prejetih naročil | Must | Naročila | avtomatski test `test/staff_test.dart` (pasica »Ni povezave« in ponovna povezava); ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-08 Sprememba statusa | Must | Naročila | ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-09 Dodajanje jedi | Must | Meni: urejanje, Obrazec jedi | avtomatski test `test/staff_test.dart` (prazno ime, dolžina imena); ročni test po scenarijih | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-10 Urejanje in odstranjevanje jedi | Must | Meni: urejanje, Obrazec jedi | ročni test po scenarijih; `supabase/test.sql` | v delu: zaslon izdelan, na napravi še nepreverjen |
-| US-11 Zaključek mize | Must | Mize | avtomatski test `test/staff_test.dart` (sporočilo o odprtih naročilih); ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
-| US-12 Omejitev kroga | Should | Meni in košarica | `supabase/test.sql`; avtomatski test `test/customer_test.dart` (košarica, sporočila) | v delu: izdelano, na napravi še nepreverjeno |
+| US-11 Zaključek mize | Must | Mize, Meni in košarica | avtomatski test `test/staff_test.dart` (sporočilo o odprtih naročilih); `supabase/test.sql` (`close_session`); ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
+| US-12 Kvota in premor | Should | Meni in košarica | `supabase/test.sql` (`quota_state`, `place_order`); avtomatski test `test/customer_test.dart` (košarica, sporočila, odštevanje) | v delu: izdelano, na napravi še nepreverjeno |
 | US-13 Jed ni na voljo | Should | Meni: urejanje, Meni in košarica | ročni test z dvema napravama; `supabase/test.sql` | v delu: izdelano, na napravi še nepreverjeno |
 | US-14 Slike jedi | Could | Obrazec jedi, Meni in košarica | ročni test | načrtovano |
 | US-15 Klic natakarja | Could | Meni in košarica, Mize | ročni test | načrtovano |
@@ -812,6 +869,7 @@ stateDiagram-v2
 | 0.2 | 13. 12. 2026 | Sledljivost: US-05 in US-06 v delu (ogrodje aplikacije, prijava, izbira mize). Shema baze in `supabase/test.sql` sta v repozitoriju. |
 | 0.3 | 13. 12. 2026 | Sledljivost: vmesnik za gosta izdelan (US-01 do US-04, US-12 in tablični del US-13), dodan `test/customer_test.dart`. Projekt Supabase je ustvarjen, shema je nameščena in javna registracija izklopljena. |
 | 0.4 | 13. 12. 2026 | Sledljivost: vmesnik za zaposlenega izdelan (US-07 do US-11 in stikalo »na voljo« iz US-13), dodan `test/staff_test.dart`. Vse zgodbe Must in Should so izdelane, preverjanje na napravi še sledi. |
+| 0.5 | 13. 12. 2026 | US-12 spremenjena: namesto premora po vsakem krogu velja kvota 5 kosov na gosta in 10 minut premora, ko jo miza porabi; tablica kaže preostanek kvote in odštevanje (funkcija `quota_state`, poglavje 8.4). US-06: namesto dolgega pritiska viden gumb »Osebje« z dejanjema »Zapri mizo« in »Odjava«, oboje z geslom računa mize. US-05: odjava na vseh zaslonih zaposlenega. US-11 in NFR-05: obisk zaključi samo funkcija `close_session`. Dodan `supabase/update.sql` za posodobitev obstoječe baze. NFR-01, NFR-08 in NFR-09: preverjanje na telefonu namesto na emulatorju. |
 
 ---
 

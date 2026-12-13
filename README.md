@@ -27,6 +27,7 @@ flutter run --dart-define-from-file=env.json
 | Pot | Vsebina |
 |---|---|
 | `lib/` | Koda aplikacije |
-| `supabase/schema.sql` | Tabele, pravila RLS, funkcija `place_order`, začetni meni |
+| `supabase/schema.sql` | Tabele, pravila RLS, funkcije `place_order`, `quota_state` in `close_session`, začetni meni |
+| `supabase/update.sql` | Posodobitev baze, ustvarjene s starejšo različico `schema.sql` |
 | `supabase/test.sql` | Preverjanje pravil baze |
 | `docs/` | Specifikacija |
