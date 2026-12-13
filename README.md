@@ -1,17 +1,32 @@
-# tabletap
+# TableTap
 
-Narocanje hrane za restavracije all you can eat
+Naročanje hrane s tablice na mizi za restavracije s ponudbo »all you can eat«. Gost na tablici izbere jedi in odda krog, osebje ga takoj vidi na svoji napravi in mu spreminja status.
 
-## Getting Started
+Seminarska naloga pri predmetu Elektronsko in mobilno poslovanje, 2026/27.
 
-This project is a starting point for a Flutter application.
+- Specifikacija: [docs/SPECIFIKACIJA.md](docs/SPECIFIKACIJA.md)
+- Platforma: Android (Flutter) + Supabase (PostgreSQL)
 
-A few resources to get you started if this is your first Flutter project:
+## Zagon
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Potrebuješ Flutter 3.50 ali novejši in projekt Supabase.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. V nadzorni plošči Supabase odpri **SQL Editor** in zaženi vsebino datoteke [supabase/schema.sql](supabase/schema.sql).
+2. V **Authentication → Users** ustvari dva računa: enega za zaposlenega in enega za tablice na mizah. Zaposlenemu dodeli vlogo z ukazom na koncu datoteke `schema.sql`.
+3. V **Authentication → Sign In / Providers** izklopi »Allow new users to sign up«.
+4. Skopiraj `env.example.json` v `env.json` ter vpiši naslov projekta in javni ključ (**Project Settings → API Keys**).
+5. Zaženi aplikacijo:
+
+```
+flutter pub get
+flutter run --dart-define-from-file=env.json
+```
+
+## Struktura
+
+| Pot | Vsebina |
+|---|---|
+| `lib/` | Koda aplikacije |
+| `supabase/schema.sql` | Tabele, pravila RLS, funkcija `place_order`, začetni meni |
+| `supabase/test.sql` | Preverjanje pravil baze |
+| `docs/` | Specifikacija |
