@@ -5,7 +5,7 @@
 | **Člani** | Mark Kotnik, Ina Čas |
 | **Repozitorij** | https://github.com/0xMark1e/TableTap |
 | **Platforma in orodja** | Android, Flutter 3.50 (Dart 3.14) + Supabase (PostgreSQL) |
-| **Različica dokumenta** | 0.6, 14. 12. 2026 |
+| **Različica dokumenta** | 0.7, 29. 12. 2026 |
 
 ---
 
@@ -32,6 +32,7 @@ Restavracije s ponudbo »all you can eat« (na primer Kitajska Panda) naročila 
 - prijavo in odjavo zaposlenega z e-pošto in geslom,
 - sprotni seznam naročil vseh miz in spreminjanje njihovega statusa,
 - dodajanje, urejanje in brisanje jedi ter oznako »ni na voljo«,
+- fotografije jedi: zaposleni jo izbere iz galerije, gost jo vidi ob jedi v meniju,
 - nastavitev tablice kot naprave določene mize,
 - kvoto 5 kosov na gosta in 10 minut premora, ko jo miza porabi, z odštevanjem na tablici.
 
@@ -412,6 +413,21 @@ Scenario: Jed brez fotografije
   Given jed »Miso juha« nima fotografije
   When gost odpre kategorijo »Juhe«
   Then je namesto fotografije prikazana ikona kategorije
+
+Scenario: Zaposleni doda fotografijo
+  Given zaposleni ureja jed »Sushi losos«, ki nima fotografije
+  When tapne »Dodaj fotografijo«, v galeriji izbere sliko in tapne »Shrani«
+  Then je fotografija ob jedi na zaslonu »Meni« in na tablicah v manj kot 3 s
+
+Scenario: Zaposleni odstrani fotografijo
+  Given jed »Sushi losos« ima fotografijo
+  When zaposleni v obrazcu jedi tapne »Odstrani fotografijo« in »Shrani«
+  Then je ob jedi spet ikona kategorije
+
+Scenario: Fotografija se ne naloži
+  Given tablica med prikazom menija izgubi povezavo
+  When fotografije jedi ni mogoče prenesti
+  Then je ob jedi prikazana ikona kategorije
 ```
 
 ### US-15: Klic natakarja
@@ -449,8 +465,8 @@ Scenario: Ponovni klic
 | NFR-01 | Zmogljivost | Meni s 100 jedmi se po odprtju zaslona prikaže v manj kot 2 s na telefonu Samsung SM-S731B (Android 17) prek omrežja Wi-Fi. | V bazo vstavimo 100 jedi in merimo čas od odprtja zaslona do izrisa seznama. |
 | NFR-02 | Zmogljivost | Sprememba statusa naročila ali novo naročilo je na drugi napravi vidno v manj kot 3 s. | Dve napravi ena ob drugi, štoparica, 5 ponovitev. |
 | NFR-03 | Varnost (MASVS-NETWORK) | Vsa komunikacija s strežnikom poteka prek HTTPS in WSS. Nešifriran promet je onemogočen. | `AndroidManifest.xml` nima `usesCleartextTraffic="true"`; naslov strežnika se začne s `https://`. |
-| NFR-04 | Varnost (MASVS-AUTH) | Brez prijave ni mogoče prebrati ali spremeniti nobenega podatka. | `supabase/test.sql`: vloga `anon` ne vidi nobene vrstice in ne more klicati `place_order`. |
-| NFR-05 | Varnost (MASVS-AUTH) | Račun mize ne more spreminjati menija ali statusov naročil; to sme samo račun z vlogo `staff`. Obisk se zaključi samo prek funkcije `close_session`, ki zavrne obisk z nedokončanimi krogi. Pravila veljajo na strežniku (RLS in funkcije), ne samo v vmesniku. | `supabase/test.sql`: račun brez vloge `staff` pri vstavljanju jedi in spremembi statusa dobi napako ali 0 spremenjenih vrstic; neposredna sprememba `ended_at` je zavrnjena za oba računa; `close_session` z nedokončanimi krogi vrne `ACTIVE_ORDERS`. |
+| NFR-04 | Varnost (MASVS-AUTH) | Brez prijave ni mogoče prebrati ali spremeniti nobenega podatka. To velja tudi za fotografije jedi: shramba je zasebna in nima javnih povezav. | `supabase/test.sql`: vloga `anon` ne vidi nobene vrstice in nobene fotografije ter ne more klicati `place_order`; shramba `dish-photos` ni javna. |
+| NFR-05 | Varnost (MASVS-AUTH) | Račun mize ne more spreminjati menija ali statusov naročil niti nalagati ali brisati fotografij jedi; to sme samo račun z vlogo `staff`. Obisk se zaključi samo prek funkcije `close_session`, ki zavrne obisk z nedokončanimi krogi. Pravila veljajo na strežniku (RLS in funkcije), ne samo v vmesniku. | `supabase/test.sql`: račun brez vloge `staff` pri vstavljanju jedi, spremembi statusa in nalaganju fotografije dobi napako ali 0 spremenjenih vrstic; neposredna sprememba `ended_at` je zavrnjena za oba računa; `close_session` z nedokončanimi krogi vrne `ACTIVE_ORDERS`. |
 | NFR-06 | Varnost (MASVS-STORAGE) | Aplikacija gesel ne shranjuje. Na napravi sta samo žeton seje in številka mize. V aplikaciji in repozitoriju je samo javni ključ Supabase, skrbniškega ključa (`service_role`) ni. | Pregled kode in iskanje niza `service_role` v repozitoriju. |
 | NFR-07 | Dostopnost | Vse dotikalne površine so velike vsaj 48 × 48 dp. Kontrast besedila je vsaj 4,5 : 1. | Samodejni test `androidTapTargetGuideline` in `textContrastGuideline` iz paketa `flutter_test`. |
 | NFR-08 | Združljivost | Aplikacija deluje na Androidu 7.0 (API 24) in novejših. Vmesnik za gosta je narejen za ležečo tablico širine vsaj 600 dp, vmesnik za zaposlenega za telefon in tablico. | `minSdk = 24` v nastavitvah gradnje; ročni test na telefonu Samsung SM-S731B (Android 17), vmesnik za gosta v ležeči legi (832 dp). |
@@ -459,13 +475,14 @@ Scenario: Ponovni klic
 
 ### 3.1 Osebni podatki in dovoljenja
 
-Gost ne vnaša nobenih osebnih podatkov. Aplikacija ne uporablja kamere, lokacije, stikov ali obvestil.
+Gost ne vnaša nobenih osebnih podatkov. Aplikacija ne uporablja kamere, lokacije, stikov ali obvestil. Fotografijo jedi zaposleni izbere v sistemskem izbirniku fotografij, ki aplikaciji preda samo izbrano sliko; dovoljenja za dostop do galerije aplikacija zato ne zahteva.
 
 | Podatek ali dovoljenje | Zakaj ga potrebujemo | Kdaj ga zahtevamo | Kje je shranjen |
 |---|---|---|---|
 | E-pošta zaposlenega | Prijava v aplikacijo | Ob prijavi | Supabase Auth (strežnik) |
 | Geslo zaposlenega | Prijava v aplikacijo | Ob prijavi | Supabase Auth, samo kot zgoščena vrednost; na napravi se ne shrani |
 | Žeton seje | Uporabnik ostane prijavljen po ponovnem zagonu | Nastane ob prijavi | Na napravi (`shared_preferences`) |
+| Fotografija jedi | Gost vidi, kaj naroča | Ko jo zaposleni izbere v obrazcu jedi | Supabase Storage (strežnik), zasebna shramba `dish-photos`; pomanjšana na največ 800 × 800 točk |
 | Dovoljenje `INTERNET` | Povezava s strežnikom | Ob namestitvi, brez vprašanja uporabniku (običajno dovoljenje) | — |
 
 ---
@@ -527,7 +544,7 @@ Okno »Osebje«, ki ga odpre gumb »Osebje« na pozdravnem zaslonu in na zaslonu
 
 <img src="img/meni.png" alt="Skica zaslona Meni in košarica" width="640">
 
-Levo kategorije, na sredini jedi izbrane kategorije z gumboma za količino, desno košarica z gumbom »Oddaj naročilo«. Košarica kaže, koliko kosov je do premora še na voljo, med premorom pa odštevanje do naslednjega naročila. V naslovni vrstici sta gumba »Moja naročila« in »Osebje«. **Pokriva:** US-01, US-02, US-06, US-11, US-12, US-13
+Levo kategorije, na sredini jedi izbrane kategorije s fotografijo (ali ikono kategorije, če je jed nima) in gumboma za količino, desno košarica z gumbom »Oddaj naročilo«. Košarica kaže, koliko kosov je do premora še na voljo, med premorom pa odštevanje do naslednjega naročila. V naslovni vrstici sta gumba »Moja naročila« in »Osebje«. **Pokriva:** US-01, US-02, US-06, US-11, US-12, US-13, US-14
 
 #### Moja naročila
 
@@ -545,13 +562,13 @@ Zavihki »Prejeto«, »V pripravi« in »Zaključeno«. Vsako naročilo je karti
 
 <img src="img/meni-urejanje.png" alt="Skica zaslona Meni: urejanje" width="250">
 
-Seznam vseh jedi po kategorijah s stikalom »na voljo« in gumbom »Dodaj jed«. **Pokriva:** US-09, US-10, US-13
+Seznam vseh jedi po kategorijah s fotografijo ali ikono kategorije, stikalom »na voljo« in gumbom »Dodaj jed«. **Pokriva:** US-09, US-10, US-13, US-14
 
 #### Obrazec jedi
 
 <img src="img/obrazec-jedi.png" alt="Skica zaslona Obrazec jedi" width="250">
 
-Ime, opis, kategorija, gumba »Shrani« in »Izbriši«. **Pokriva:** US-09, US-10
+Ime, opis, kategorija in fotografija z gumboma »Dodaj fotografijo« (pri jedi s fotografijo »Zamenjaj fotografijo«) in »Odstrani fotografijo«; spodaj gumba »Shrani« in »Izbriši«. Izbrana fotografija se naloži šele ob tapu na »Shrani«. **Pokriva:** US-09, US-10, US-14
 
 #### Mize
 
@@ -569,21 +586,23 @@ Seznam miz z odprtim obiskom: številka mize, število gostov, ura začetka, gum
 flowchart TB
     G([Gost]) -->|pregleduje meni, oddaja kroge, spremlja status| APP[TableTap<br/>mobilna aplikacija za Android]
     Z([Zaposleni]) -->|sprejema naročila, ureja meni, zaključuje mize| APP
-    APP -->|HTTPS / JSON in WSS| SB[Supabase<br/>prijava, baza, sprotno obveščanje]
+    APP -->|HTTPS / JSON in WSS| SB[Supabase<br/>prijava, baza, sprotno obveščanje, fotografije]
 ```
 
 ### 5.2 Vsebniki (C4, raven 2)
 
-Lastnega strežnika nimamo. Zaledje je gostovana storitev Supabase; poslovna pravila, ki morajo veljati ne glede na odjemalca (pravice vlog, kvota in premor, transakcijska oddaja, zaključek obiska), so zapisana v bazi kot pravila RLS in funkcije `place_order`, `quota_state` in `close_session` v datoteki `supabase/schema.sql`.
+Lastnega strežnika nimamo. Zaledje je gostovana storitev Supabase; poslovna pravila, ki morajo veljati ne glede na odjemalca (pravice vlog, kvota in premor, transakcijska oddaja, zaključek obiska), so zapisana v bazi kot pravila RLS in funkcije `place_order`, `quota_state` in `close_session` v datoteki `supabase/schema.sql`. Ista datoteka ustvari shrambo fotografij in njena pravila.
 
 ```mermaid
 flowchart LR
     APP[TableTap<br/>Flutter, Android] -->|HTTPS / JSON| AUTH[Supabase Auth<br/>prijava, žetoni JWT]
     APP -->|HTTPS / JSON| REST[Supabase Data API<br/>PostgREST]
     APP -->|WSS| RT[Supabase Realtime<br/>obvestila o spremembah]
+    APP -->|HTTPS| STG[Supabase Storage<br/>fotografije jedi]
     REST --> DB[(PostgreSQL<br/>tabele, RLS, funkcije)]
     RT --> DB
     AUTH --> DB
+    STG -->|pravila RLS| DB
     APP --> LDB[(shared_preferences<br/>žeton seje, številka mize)]
 ```
 
@@ -597,7 +616,7 @@ flowchart LR
     R --> N[Oddaljeni vir<br/>supabase_flutter]
 ```
 
-Zasloni so gradniki Flutter s knjižnico `material_ui` (Material 3). Stanje zaslona držita vgrajena `ChangeNotifier` (košarica) in `StreamBuilder` (seznami, ki se osvežujejo sproti); dodatne knjižnice za upravljanje stanja ne uporabljamo. Repozitorij je en razred, ki skrije vse klice na strežnik in zaslonom vrača modele iz `lib/models.dart`. Oddaljeni vir je paket `supabase_flutter` (prijava, poizvedbe, klic funkcije, sprotni tokovi), lokalni vir je `shared_preferences` (številka mize).
+Zasloni so gradniki Flutter s knjižnico `material_ui` (Material 3). Stanje zaslona držita vgrajena `ChangeNotifier` (košarica) in `StreamBuilder` (seznami, ki se osvežujejo sproti); dodatne knjižnice za upravljanje stanja ne uporabljamo. Repozitorij je en razred, ki skrije vse klice na strežnik in zaslonom vrača modele iz `lib/models.dart`. Oddaljeni vir je paket `supabase_flutter` (prijava, poizvedbe, klic funkcije, sprotni tokovi, shramba fotografij), lokalni vir je `shared_preferences` (številka mize). Fotografijo iz galerije izbere in pomanjša vtičnik `image_picker`.
 
 ---
 
@@ -614,6 +633,7 @@ erDiagram
         text description
         text category
         boolean available
+        text image_path
         timestamptz created_at
     }
     TABLE_SESSIONS {
@@ -647,6 +667,7 @@ erDiagram
 | description | text | da | Opis, največ 200 znakov; privzeto prazen. |
 | category | text | da | Ena od vrednosti `predjedi`, `juhe`, `sushi`, `glavne_jedi`, `priloge`, `sladice`. |
 | available | boolean | da | `false` pomeni »ni na voljo«; privzeto `true`. |
+| image_path | text | ne | Ime datoteke fotografije v shrambi `dish-photos`; prazno, če jed nima fotografije. |
 | created_at | timestamptz | da | Čas vnosa. |
 
 ### table_sessions (obisk)
@@ -678,7 +699,7 @@ erDiagram
 | name | text | da | Kopija imena jedi ob oddaji, da krog ostane berljiv po spremembi ali izbrisu jedi. |
 | quantity | int | da | Število kosov, 1–20. |
 
-**Hramba:** vsi podatki so samo na strežniku (Supabase PostgreSQL). Na napravi sta shranjena samo žeton seje in številka mize; meni in naročila so v pomnilniku, dokler je aplikacija odprta. Ker je strežnik edini vir, konfliktov med lokalno in oddaljeno kopijo ni. Uporabniški računi so v shemi `auth` storitve Supabase; aplikacija iz njih bere samo e-pošto in vlogo (`app_metadata.role`).
+**Hramba:** vsi podatki so samo na strežniku (Supabase PostgreSQL). Fotografije jedi so datoteke v zasebni shrambi `dish-photos` storitve Supabase Storage (JPG ali PNG, največ 2 MB); v tabeli `menu_items` je samo ime datoteke. Na napravi sta shranjena samo žeton seje in številka mize; meni in naročila so v pomnilniku, dokler je aplikacija odprta. Ker je strežnik edini vir, konfliktov med lokalno in oddaljeno kopijo ni. Uporabniški računi so v shemi `auth` storitve Supabase; aplikacija iz njih bere samo e-pošto in vlogo (`app_metadata.role`).
 
 ---
 
@@ -688,10 +709,10 @@ erDiagram
 
 | | |
 |---|---|
-| **Namen** | Prijava, branje in pisanje podatkov, sprotna obvestila o spremembah. |
+| **Namen** | Prijava, branje in pisanje podatkov, sprotna obvestila o spremembah, shramba fotografij jedi. |
 | **Dokumentacija** | https://supabase.com/docs/reference/dart/introduction |
 | **Avtentikacija** | Javni ključ projekta v glavi `apikey` in žeton JWT prijavljenega uporabnika v glavi `Authorization`. |
-| **Omejitve** | Brezplačni paket: 500 MB baze, 200 sočasnih povezav Realtime; projekt se po 7 dneh brez prometa začasno ustavi. |
+| **Omejitve** | Brezplačni paket: 500 MB baze, 1 GB shrambe datotek, 200 sočasnih povezav Realtime; projekt se po 7 dneh brez prometa začasno ustavi. |
 
 Aplikacija kliče Supabase prek paketa `supabase_flutter`. Najpomembnejši klic je oddaja kroga.
 
@@ -738,13 +759,26 @@ Aplikacija kliče še dve funkciji baze, obe z enim parametrom `p_session_id`:
 | `quota_state` | Tablica ob odprtju menija, po vsaki spremembi krogov obiska in ob izteku premora. | `used` (kosi, naročeni od zadnjega premora), `quota` (kvota obiska), `wait_seconds` (preostanek premora; 0, če premora ni) | — |
 | `close_session` | Zaposleni na zaslonu »Mize« (»Zaključi«) in osebje na tablici (»Zapri mizo«). | brez vsebine | `SESSION_CLOSED`: obisk je že zaključen, aplikacija to šteje za uspeh. `ACTIVE_ORDERS` s številom nedokončanih krogov v `details`: »Miza ima še naročila, ki niso končana«. |
 
+**Fotografije jedi** so v zasebni shrambi `dish-photos` storitve Supabase Storage. Zahteve imajo enaki glavi `apikey` in `Authorization` kot zgoraj; pravila RLS na tabeli `storage.objects` določajo, kdo sme kaj.
+
+| Dejanje | Zahteva | Kdo sme |
+|---|---|---|
+| Nalaganje | `POST /storage/v1/object/dish-photos/<ime>` z vsebino slike | zaposleni |
+| Prikaz | `GET /storage/v1/object/authenticated/dish-photos/<ime>` | vsak prijavljen račun |
+| Brisanje | `DELETE /storage/v1/object/dish-photos` z imeni datotek v telesu | zaposleni |
+
+Ime datoteke je čas nalaganja v milisekundah s končnico `.jpg` ali `.png` (na primer `1798543200000.jpg`). Zamenjana fotografija dobi novo ime, zato naprave ne pokažejo stare iz predpomnilnika; staro datoteko aplikacija izbriše, ko je jed shranjena.
+
+**Napake:** na datoteko, večjo od 2 MB, strežnik odgovori s kodo 413 in aplikacija izpiše »Fotografija je prevelika (največ 2 MB)«. Ob drugi zavrnitvi izpiše »Fotografija ni shranjena: ‹sporočilo strežnika›«, brez odgovora strežnika pa »Ni povezave«; jed se v teh primerih ne shrani in obrazec ostane odprt. Če se fotografija pri prikazu ne naloži, je ob jedi ikona kategorije.
+
 ### API-ji naprave
 
-Aplikacija ne uporablja nobenega API-ja naprave, ki zahteva dovoljenje med delovanjem. Potrebuje samo omrežje.
+Aplikacija ne uporablja nobenega API-ja naprave, ki zahteva dovoljenje med delovanjem.
 
 | API | Dovoljenje | Za kaj |
 |---|---|---|
 | Omrežje | `INTERNET` | Povezava s Supabase. |
+| Sistemski izbirnik fotografij (Photo Picker) | brez | Zaposleni izbere fotografijo jedi. Izbirnik teče zunaj aplikacije in ji preda samo izbrano sliko. |
 
 ---
 
@@ -878,7 +912,7 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 | US-11 Zaključek mize | Must | Mize, Meni in košarica | avtomatski test `test/staff_test.dart` (sporočilo o odprtih naročilih); `supabase/test.sql` (`close_session`); ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-12 Kvota in premor | Should | Meni in košarica | `supabase/test.sql` (`quota_state`, `place_order`); avtomatski test `test/customer_test.dart` (košarica, sporočila, odštevanje) | v delu: izdelano, na napravi še nepreverjeno |
 | US-13 Jed ni na voljo | Should | Meni: urejanje, Meni in košarica | ročni test z dvema napravama; `supabase/test.sql` | v delu: izdelano, na napravi še nepreverjeno |
-| US-14 Slike jedi | Could | Obrazec jedi, Meni in košarica | ročni test | načrtovano |
+| US-14 Slike jedi | Could | Obrazec jedi, Meni: urejanje, Meni in košarica | avtomatski test `test/staff_test.dart` (ikona kategorije, obrazec, sporočila napak); `supabase/test.sql` (pravila shrambe); ročni test po scenarijih | v delu: izdelano, na napravi še nepreverjeno |
 | US-15 Klic natakarja | Could | Meni in košarica, Mize | ročni test | načrtovano |
 
 ---
@@ -893,6 +927,7 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 | 0.4 | 13. 12. 2026 | Sledljivost: vmesnik za zaposlenega izdelan (US-07 do US-11 in stikalo »na voljo« iz US-13), dodan `test/staff_test.dart`. Vse zgodbe Must in Should so izdelane, preverjanje na napravi še sledi. |
 | 0.5 | 13. 12. 2026 | US-12 spremenjena: namesto premora po vsakem krogu velja kvota 5 kosov na gosta in 10 minut premora, ko jo miza porabi; tablica kaže preostanek kvote in odštevanje (funkcija `quota_state`, poglavje 8.4). US-06: namesto dolgega pritiska viden gumb »Osebje« z dejanjema »Zapri mizo« in »Odjava«, oboje z geslom računa mize. US-05: odjava na vseh zaslonih zaposlenega. US-11 in NFR-05: obisk zaključi samo funkcija `close_session`. Dodan `supabase/update.sql` za posodobitev obstoječe baze. NFR-01, NFR-08 in NFR-09: preverjanje na telefonu namesto na emulatorju. |
 | 0.6 | 14. 12. 2026 | Dodane skice vseh zaslonov in okna »Osebje« (`docs/img/`). |
+| 0.7 | 29. 12. 2026 | US-14 izdelana: fotografije jedi v zasebni shrambi Supabase Storage (`dish-photos`), stolpec `image_path`, izbira fotografije v obrazcu jedi, prikaz v meniju gosta in zaposlenega. Dopolnjeni NFR-04 in NFR-05, poglavja 3.1, 4.2, 5, 6 in 7.1 ter skice zaslonov »Meni in košarica«, »Meni: urejanje« in »Obrazec jedi«. `supabase/update.sql` doda tudi shrambo fotografij. |
 
 ---
 
