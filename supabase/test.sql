@@ -26,11 +26,25 @@ begin
   insert into public.menu_items (name, category, available) values ('Test razprodano', 'juhe', false)
     returning id into v_off;
 
+  -- Zaposleni naloži fotografijo in jo pripiše jedi (US-14).
+  insert into storage.objects (bucket_id, name) values ('dish-photos', 'tabletap-test.jpg');
+  update public.menu_items set image_path = 'tabletap-test.jpg' where id = v_item;
+
   -- Račun mize ne more spreminjati menija (NFR-05).
   perform set_config('request.jwt.claims', c_table, true);
   begin
     insert into public.menu_items (name, category) values ('Vdor', 'juhe');
     raise exception 'TEST: račun mize je dodal jed';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Račun mize fotografijo vidi, naložiti je ne more.
+  select count(*) into v_count from storage.objects
+    where bucket_id = 'dish-photos' and name = 'tabletap-test.jpg';
+  assert v_count = 1, 'TEST: račun mize ne vidi fotografije jedi';
+  begin
+    insert into storage.objects (bucket_id, name) values ('dish-photos', 'tabletap-vdor.jpg');
+    raise exception 'TEST: račun mize je naložil fotografijo';
   exception when insufficient_privilege then null;
   end;
   update public.menu_items set name = 'Vdor' where id = v_item;
@@ -196,6 +210,17 @@ begin
     where order_id = v_order and name = 'Test jed' and menu_item_id is null;
   assert v_count = 1, 'TEST: postavka je po izbrisu jedi izgubila ime';
 
+  -- Shramba fotografij je zasebna, briše jih samo zaposleni. Supabase neposredno brisanje iz
+  -- storage.objects zavrača vsem, zato se pri brisanju preveri zapis pravila.
+  reset role;
+  select count(*) into v_count from storage.buckets where id = 'dish-photos' and not public;
+  assert v_count = 1, 'TEST: shramba fotografij ni zasebna';
+  select count(*) into v_count from pg_policies
+    where schemaname = 'storage' and tablename = 'objects' and policyname = 'dish_photos_delete'
+      and cmd = 'DELETE' and roles = '{authenticated}'
+      and qual like '%dish-photos%' and qual like '%is_staff()%';
+  assert v_count = 1, 'TEST: brisanje fotografij ni omejeno na zaposlenega';
+
   -- Brez prijave ni dostopa (NFR-04).
   set local role anon;
   perform set_config('request.jwt.claims', '{"role": "anon"}', true);
@@ -204,6 +229,8 @@ begin
     raise exception 'TEST: neprijavljen uporabnik bere meni';
   exception when insufficient_privilege then null;
   end;
+  select count(*) into v_count from storage.objects where bucket_id = 'dish-photos';
+  assert v_count = 0, 'TEST: neprijavljen uporabnik vidi fotografije';
   begin
     perform public.place_order(v_session, '[]'::jsonb);
     raise exception 'TEST: neprijavljen uporabnik kliče place_order';

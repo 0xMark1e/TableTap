@@ -9,6 +9,8 @@ create table public.menu_items (
   description text        not null default '' check (char_length(description) <= 200),
   category    text        not null check (category in ('predjedi', 'juhe', 'sushi', 'glavne_jedi', 'priloge', 'sladice')),
   available   boolean     not null default true,
+  -- Ime datoteke v shrambi dish-photos; null pomeni, da jed nima fotografije.
+  image_path  text        check (image_path <> ''),
   created_at  timestamptz not null default now()
 );
 
@@ -84,6 +86,20 @@ create policy orders_read   on public.orders for select to authenticated using (
 create policy orders_update on public.orders for update to authenticated
   using (public.is_staff()) with check (public.is_staff());
 create policy order_items_read on public.order_items for select to authenticated using (true);
+
+-- ---------- Fotografije jedi ----------
+
+-- Zasebna shramba: fotografijo vidi vsak prijavljen, naloži in izbriše jo samo zaposleni.
+-- Datoteka ima največ 2 MB in je slika JPG ali PNG.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('dish-photos', 'dish-photos', false, 2097152, array['image/jpeg', 'image/png']);
+
+create policy dish_photos_read   on storage.objects for select to authenticated
+  using (bucket_id = 'dish-photos');
+create policy dish_photos_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'dish-photos' and public.is_staff());
+create policy dish_photos_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'dish-photos' and public.is_staff());
 
 -- ---------- Kvota in premor ----------
 

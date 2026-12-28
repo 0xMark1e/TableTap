@@ -1,5 +1,6 @@
--- TableTap: posodobitev baze, ustvarjene s schema.sql pred različico 0.5 specifikacije.
--- Doda kvoto s premorom (quota_state), novo place_order in zaključek obiska (close_session).
+-- TableTap: posodobitev baze, ustvarjene s starejšo različico schema.sql.
+-- Doda kvoto s premorom (quota_state), novo place_order, zaključek obiska (close_session)
+-- in fotografije jedi (stolpec image_path, shramba dish-photos).
 -- Zaženi enkrat v SQL Editorju, nato zaženi test.sql. Ponovni zagon ne škodi.
 -- Nova baza te datoteke ne potrebuje: schema.sql že vsebuje vse.
 
@@ -185,5 +186,25 @@ revoke execute on function public.quota_state(uuid), public.place_order(uuid, js
 grant execute on function public.quota_state(uuid), public.place_order(uuid, jsonb), public.close_session(uuid)
   to authenticated;
 grant execute on function public.is_staff() to authenticated;
+
+-- ---------- Fotografije jedi ----------
+
+alter table public.menu_items add column if not exists image_path text check (image_path <> '');
+
+-- Zasebna shramba: fotografijo vidi vsak prijavljen, naloži in izbriše jo samo zaposleni.
+-- Datoteka ima največ 2 MB in je slika JPG ali PNG.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('dish-photos', 'dish-photos', false, 2097152, array['image/jpeg', 'image/png'])
+on conflict (id) do nothing;
+
+drop policy if exists dish_photos_read   on storage.objects;
+drop policy if exists dish_photos_insert on storage.objects;
+drop policy if exists dish_photos_delete on storage.objects;
+create policy dish_photos_read   on storage.objects for select to authenticated
+  using (bucket_id = 'dish-photos');
+create policy dish_photos_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'dish-photos' and public.is_staff());
+create policy dish_photos_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'dish-photos' and public.is_staff());
 
 select 'TableTap: baza je posodobljena' as rezultat;
