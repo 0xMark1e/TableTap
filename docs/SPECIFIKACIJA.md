@@ -5,7 +5,7 @@
 | **Člani** | Mark Kotnik, Ina Čas |
 | **Repozitorij** | https://github.com/0xMark1e/TableTap |
 | **Platforma in orodja** | Android, Flutter 3.50 (Dart 3.14) + Supabase (PostgreSQL) |
-| **Različica dokumenta** | 0.7, 29. 12. 2026 |
+| **Različica dokumenta** | 0.8, 29. 12. 2026 |
 
 ---
 
@@ -912,7 +912,7 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 | US-11 Zaključek mize | Must | Mize, Meni in košarica | avtomatski test `test/staff_test.dart` (sporočilo o odprtih naročilih); `supabase/test.sql` (`close_session`); ročni test z dvema napravama | v delu: zaslon izdelan, na napravi še nepreverjen |
 | US-12 Kvota in premor | Should | Meni in košarica | `supabase/test.sql` (`quota_state`, `place_order`); avtomatski test `test/customer_test.dart` (košarica, sporočila, odštevanje) | v delu: izdelano, na napravi še nepreverjeno |
 | US-13 Jed ni na voljo | Should | Meni: urejanje, Meni in košarica | ročni test z dvema napravama; `supabase/test.sql` | v delu: izdelano, na napravi še nepreverjeno |
-| US-14 Slike jedi | Could | Obrazec jedi, Meni: urejanje, Meni in košarica | avtomatski test `test/staff_test.dart` (ikona kategorije, obrazec, sporočila napak); `supabase/test.sql` (pravila shrambe); ročni test po scenarijih | v delu: izdelano, na napravi še nepreverjeno |
+| US-14 Slike jedi | Could | Obrazec jedi, Meni: urejanje, Meni in košarica | avtomatski test `test/staff_test.dart` (ikona kategorije, obrazec, sporočila napak); `supabase/test.sql` (pravila shrambe); ročni test po scenarijih | narejeno: dodajanje in prikaz preverjena na telefonu (29. 12. 2026) |
 | US-15 Klic natakarja | Could | Meni in košarica, Mize | ročni test | načrtovano |
 
 ---
@@ -928,6 +928,7 @@ Zaključek izvede funkcija `close_session`, ki ob krogih v statusu »Prejeto« a
 | 0.5 | 13. 12. 2026 | US-12 spremenjena: namesto premora po vsakem krogu velja kvota 5 kosov na gosta in 10 minut premora, ko jo miza porabi; tablica kaže preostanek kvote in odštevanje (funkcija `quota_state`, poglavje 8.4). US-06: namesto dolgega pritiska viden gumb »Osebje« z dejanjema »Zapri mizo« in »Odjava«, oboje z geslom računa mize. US-05: odjava na vseh zaslonih zaposlenega. US-11 in NFR-05: obisk zaključi samo funkcija `close_session`. Dodan `supabase/update.sql` za posodobitev obstoječe baze. NFR-01, NFR-08 in NFR-09: preverjanje na telefonu namesto na emulatorju. |
 | 0.6 | 14. 12. 2026 | Dodane skice vseh zaslonov in okna »Osebje« (`docs/img/`). |
 | 0.7 | 29. 12. 2026 | US-14 izdelana: fotografije jedi v zasebni shrambi Supabase Storage (`dish-photos`), stolpec `image_path`, izbira fotografije v obrazcu jedi, prikaz v meniju gosta in zaposlenega. Dopolnjeni NFR-04 in NFR-05, poglavja 3.1, 4.2, 5, 6 in 7.1 ter skice zaslonov »Meni in košarica«, »Meni: urejanje« in »Obrazec jedi«. `supabase/update.sql` doda tudi shrambo fotografij. |
+| 0.8 | 29. 12. 2026 | Sledljivost: US-14 preverjena na telefonu (dodajanje in prikaz fotografije jedi). |
 
 ---
 
