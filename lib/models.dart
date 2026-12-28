@@ -39,13 +39,17 @@ class MenuItem {
       name = json['name'],
       description = json['description'],
       category = json['category'],
-      available = json['available'];
+      available = json['available'],
+      imagePath = json['image_path'];
 
   final int id;
   final String name;
   final String description;
   final String category;
   final bool available;
+
+  /// Ime fotografije v shrambi ali null, če je jed nima.
+  final String? imagePath;
 }
 
 class TableSession {

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -184,29 +186,69 @@ class Repository {
   // ---------- Urejanje menija (zaposleni) ----------
 
   /// Doda jed ali shrani spremembe obstoječe, če je podan [id].
+  /// Shrani novo jed ([old] je null) ali spremembe obstoječe. Jed obdrži fotografijo
+  /// [imagePath] (null = brez fotografije), razen če je podana nova [photo].
+  // ponytail: če shranjevanje jedi po nalaganju ne uspe, nova fotografija ostane v shrambi
+  // brez jedi. Ko bo to motilo, jo ob napaki izbriši.
   Future<void> saveMenuItem({
-    int? id,
+    MenuItem? old,
     required String name,
     required String description,
     required String category,
+    String? imagePath,
+    Uint8List? photo,
   }) async {
+    if (photo != null) {
+      // Izbirnik fotografijo shrani kot PNG (če je prosojna) ali JPG. Vsaka dobi novo ime,
+      // da naprave po zamenjavi ne pokažejo stare iz predpomnilnika.
+      final type = photo.firstOrNull == 0x89 ? 'png' : 'jpg';
+      imagePath = '${DateTime.now().millisecondsSinceEpoch}.$type';
+      await _db.storage.from(_photos).uploadBinary(imagePath, photo);
+    }
     final data = {
       'name': name,
       'description': description,
       'category': category,
+      'image_path': imagePath,
     };
-    if (id == null) {
+    if (old == null) {
       await _db.from('menu_items').insert(data);
     } else {
-      await _db.from('menu_items').update(data).eq('id', id);
+      await _db.from('menu_items').update(data).eq('id', old.id);
+      if (old.imagePath != imagePath) await _removePhoto(old.imagePath);
     }
   }
 
   Future<void> setAvailable(int id, bool available) =>
       _db.from('menu_items').update({'available': available}).eq('id', id);
 
-  Future<void> deleteMenuItem(int id) =>
-      _db.from('menu_items').delete().eq('id', id);
+  Future<void> deleteMenuItem(MenuItem item) async {
+    await _db.from('menu_items').delete().eq('id', item.id);
+    await _removePhoto(item.imagePath);
+  }
+
+  // ---------- Fotografije jedi ----------
+
+  static const _photos = 'dish-photos';
+
+  /// Naslov fotografije. Shramba je zasebna, zato zahtevek potrebuje [photoHeaders].
+  String photoUrl(String path) =>
+      '${_db.storage.url}/object/authenticated/$_photos/$path';
+
+  /// Glave s ključem projekta in žetonom prijavljenega računa.
+  Map<String, String> get photoHeaders => {
+    ..._db.auth.headers,
+    'Authorization': 'Bearer ${_db.auth.currentSession?.accessToken}',
+  };
+
+  /// Izbriše fotografijo, ki je nobena jed ne uporablja več. Jed je takrat že shranjena,
+  /// zato neuspeh ni napaka za uporabnika: v shrambi ostane le odvečna datoteka.
+  Future<void> _removePhoto(String? path) async {
+    if (path == null) return;
+    try {
+      await _db.storage.from(_photos).remove([path]);
+    } catch (_) {}
+  }
 
   // ---------- Mize (zaposleni) ----------
 
@@ -269,6 +311,14 @@ String authErrorMessage(Object error) {
 
 /// Napako pri klicu na strežnik prevede v sporočilo za uporabnika.
 String errorMessage(Object error) {
+  if (error is StorageException) {
+    return switch (error.statusCode) {
+      '413' => 'Fotografija je prevelika (največ 2 MB)',
+      // Brez številke statusa strežnik ni odgovoril.
+      final code when int.tryParse(code ?? '') == null => 'Ni povezave',
+      _ => 'Fotografija ni shranjena: ${error.message}',
+    };
+  }
   if (error is! PostgrestException) return 'Ni povezave';
   return switch (error.message) {
     'ACTIVE_ORDERS' => 'Miza ima še naročila, ki niso končana',

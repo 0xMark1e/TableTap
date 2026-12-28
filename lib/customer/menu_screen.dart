@@ -204,6 +204,7 @@ class _MenuScreenState extends State<MenuScreen> {
     final quantity = _cart.quantity(item.id);
     return ListTile(
       enabled: item.available,
+      leading: DishPhoto(category: item.category, imagePath: item.imagePath),
       title: Text(item.name),
       subtitle: Text(item.available ? item.description : 'Ni na voljo'),
       trailing: Row(

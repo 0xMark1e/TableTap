@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:tabletap/models.dart';
+import 'package:tabletap/repository.dart';
 import 'package:tabletap/staff/staff_menu.dart';
 import 'package:tabletap/staff/staff_tables.dart';
 import 'package:tabletap/widgets.dart';
@@ -35,6 +40,67 @@ void main() {
     expect(name.maxLength, 60);
     // Nova jed nima gumba za brisanje.
     expect(find.text('Izbriši'), findsNothing);
+  });
+
+  // US-14, scenarij »Jed brez fotografije«; izbrana fotografija ikono zamenja.
+  testWidgets('jed brez fotografije pokaže ikono kategorije', (tester) async {
+    final dish = MenuItem.fromJson({
+      'id': 1,
+      'name': 'Miso juha',
+      'description': '',
+      'category': 'juhe',
+      'available': true,
+      'image_path': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DishPhoto(category: dish.category, imagePath: dish.imagePath),
+      ),
+    );
+    expect(find.byIcon(Icons.soup_kitchen), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+
+    // Najmanjša veljavna slika PNG (1 × 1 točka).
+    final photo = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DishPhoto(category: dish.category, bytes: photo),
+      ),
+    );
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.soup_kitchen), findsNothing);
+  });
+
+  // US-14: nova jed nima fotografije, zato obrazec ponudi samo dodajanje.
+  testWidgets('obrazec nove jedi ponudi dodajanje fotografije', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: DishForm()));
+    expect(find.text('Dodaj fotografijo'), findsOneWidget);
+    expect(find.text('Odstrani fotografijo'), findsNothing);
+    expect(find.byIcon(Icons.tapas), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Sladice'));
+    await tester.pump();
+    expect(find.byIcon(Icons.icecream), findsOneWidget);
+  });
+
+  test('napaka pri nalaganju fotografije se prevede v sporočilo', () {
+    expect(
+      errorMessage(const StorageException('too large', statusCode: '413')),
+      'Fotografija je prevelika (največ 2 MB)',
+    );
+    expect(
+      errorMessage(const StorageException('denied', statusCode: '403')),
+      'Fotografija ni shranjena: denied',
+    );
+    // Brez odgovora strežnika knjižnica namesto številke statusa vrne ime napake.
+    expect(
+      errorMessage(
+        const StorageException('offline', statusCode: 'ClientException'),
+      ),
+      'Ni povezave',
+    );
   });
 
   // US-07, scenarij »Ni povezave«: pasica in samodejna ponovna povezava.
